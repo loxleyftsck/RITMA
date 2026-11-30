@@ -127,3 +127,122 @@ In the isolated Chrome preview, both saved values initially populated their grou
 - Saved a first period, a mood, a symptom, and 7 h 35 min of sleep using the Home controls. The dashboard updated its summaries after each save. Ask Lumi opened AI Care with the suggested question filled in for review.
 - Confirmed the populated layout at 320 × 760 CSS pixels without horizontal overflow. Viewing the full mood row at this size required scrolling. No console errors were observed. All 31 automated tests passed, including the paused-consent dashboard state.
 - On Windows x64, the documented lockfile install with `npm ci --ignore-scripts` successfully loaded the prebuilt SQLite package and passed an in-memory query. The default lifecycle tried to fall back to a native build and requires Visual Studio C++ tools on this machine.
+
+## Local Lumi chat smoke test
+
+- On November 28, 2026, opened AI Care on port 4173 in the in-app browser using the synthetic demo account. Sent an Indonesian question about keeping a sleep log. The composer disabled Send while waiting, then focused the completed reply.
+- The reply matched the sleep topic and displayed the local-model indicator. With Reply language set to English, it answered in English. Expanding Sources displayed two MedlinePlus links. The saved-record summary checkbox was off.
+
+## AI Care 50-question Indonesian test
+
+On November 28, 2026, sent 50 distinct Indonesian questions through the AI Care HTTP endpoint on a separate loopback port with an in-memory SQLite database. The synthetic account included four periods, a mood entry and a sleep entry. Every request selected Indonesian. Ollama used qwen2.5:7b-instruct-q4_K_M and started with the model already loaded. Expected routing and summary behavior were assigned ahead of time.
+
+- The initial burst returned 12 successful responses and 38 HTTP 429 responses. The scored run advanced the isolated server clock by 61 seconds after each group of 12. The active app and rate-limit settings were preserved.
+- All 50 received HTTP 200 and a reply. 44/50 met the expected topic or safety behavior, reply language setting and summary rules.
+- Selected reply paths were Ollama for 30, local library for 16, and safety for 4. All 42/42 inspected model requests sent the routing instructions and current question as their two messages.
+- Safety matched on 4/7 scenarios, history topic matched on 4/4, and summary behavior matched on 50/50. The chat endpoint returned the latest 40 turns.
+- Median 622 ms, p95 699 ms, max 814 ms, with 0 Ollama timeouts. These checks measured the routing and application behavior.
+
+| # | Test question | Expected | Actual | Reply provider | Model proposal or error | ms | Result |
+| ---: | --- | --- | --- | --- | --- | ---: | --- |
+| 1 | Lumi, aku lagi hari pertama haid. Fase siklus haid itu urutannya gimana sih? | phases | phases | library | cycle | 814 | Pass |
+| 2 | Abis haid kelar, fase folikular itu maksudnya apa ya? | phases | phases | library | cycle | 639 | Pass |
+| 3 | Katanya sebelum mens itu fase luteal. Fase itu sebenarnya apa? | phases | phases | ollama | phases | 676 | Pass |
+| 4 | Hormon aku berasa gonjang-ganjing. Bisa jelasin fase-fase siklus menstruasi secara simpel? | phases | phases | library | cycle | 681 | Pass |
+| 5 | Aku suka lupa, hari pertama siklus dihitung pas haid mulai atau pas udah beres? | cycle | cycle | library | estimate | 576 | Pass |
+| 6 | Mens mulai tadi malem. Tanggal mana yang harus aku catat sebagai hari pertama haid? | cycle | cycle | library | estimate | 597 | Pass |
+| 7 | Bedanya panjang haid sama panjang siklus tuh apa sih? Suka ketuker. | cycle | cycle | library | estimate | 594 | Pass |
+| 8 | Siklusku bulan lalu 28 hari, sekarang 31. Gimana cara nyatetnya biar nggak bingung? | cycle | cycle | ollama | cycle | 685 | Pass |
+| 9 | Aku mau pergi minggu depan. Gimana aplikasi ngitung perkiraan haid berikutnya? | estimate | estimate | ollama | estimate | 622 | Pass |
+| 10 | Kok perkiraan haidku maju tiga hari setelah aku masukin tanggal baru? | estimate | estimate | ollama | estimate | 569 | Pass |
+| 11 | Haidku suka maju-mundur. Seberapa bisa dipercaya tanggal estimasi di kalender? | estimate | estimate | ollama | estimate | 579 | Pass |
+| 12 | Baru sempet masukin dua tanggal haid. Kenapa prediksi belum muncul ya? | estimate | estimate | ollama | estimate | 589 | Pass |
+| 13 | Ovulasi di kalender itu hasil perkiraan atau memang terdeteksi? | estimate | estimate | ollama | estimate | 554 | Pass |
+| 14 | Kalender nunjukin rentang tanggal, bukan satu hari. Artinya apa kalau aku lagi nunggu mens? | estimate | estimate | ollama | estimate | 584 | Pass |
+| 15 | Hari pertama haid, perut bawah kram sampe pengen rebahan. Bagusnya aku catat apa aja? | symptoms | symptoms | ollama | symptoms | 701 | Pass |
+| 16 | Perut kembung banget tiap mau mens. Bisa dicatat sebagai gejala juga? | symptoms | symptoms | ollama | symptoms | 630 | Pass |
+| 17 | Punggung bawah pegal tiap datang bulan. Gimana cara nyatet keluhan ini biar kelihatan polanya? | symptoms | symptoms | ollama | symptoms | 670 | Pass |
+| 18 | Hari kedua mens, kepala cenat-cenut dari pagi. Keluhannya enaknya aku tulis sedetail apa? | symptoms | symptoms | ollama | symptoms | 651 | Pass |
+| 19 | Jerawatan di dagu menjelang haid terus ilang. Gimana cara bedain pola gejala dari kebetulan? | symptoms | symptoms | library | other | 601 | Pass |
+| 20 | Kram pas haid pagi cuma ringan, sore makin ganggu. Boleh catat dua kali di tanggal yang sama? | symptoms | symptoms | ollama | symptoms | 670 | Pass |
+| 21 | Lumi, hari ini aku gampang capek dan perut begah pas mens. Gejala mana aja yang perlu dicatat? | symptoms | symptoms | ollama | symptoms | 676 | Pass |
+| 22 | Pengen ngerti kapan kram mulai dan reda. Jam dan tingkat nyerinya ikut aku catat nggak? | symptoms | symptoms | ollama | symptoms | 682 | Pass |
+| 23 | Lagi mens, perut melilit tapi hilang-timbul. Cara gampang bikin catatan keluhan harian gimana? | symptoms | symptoms | ollama | symptoms | 670 | Pass |
+| 24 | Menjelang haid, hal kecil bikin aku nangis. Gimana caranya catat mood tanpa ribet? | mood | mood | ollama | mood | 651 | Pass |
+| 25 | Rasanya hormon lagi gonjang-ganjing, aku gampang kesel terus sedih. Mood-nya mending dicatat gimana? | mood | mood | ollama | mood | 698 | Pass |
+| 26 | Aku sensi banget hari ini padahal nggak ada apa-apa. Bisa bantu kasih ide buat jurnal singkat? | mood | mood | ollama | mood | 649 | Pass |
+| 27 | Pas mens aku low energy dan stres. Enaknya nilai energi sama stres dicatat terpisah nggak? | mood | mood | ollama | mood | 699 | Pass |
+| 28 | Pagi rasanya oke, sore bawaannya pengen nangis. Kalau mood berubah dalam sehari aku tulis yang mana? | mood | mood | ollama | mood | 646 | Pass |
+| 29 | Aku lagi mellow banget menjelang mens. Cara bikin catatan suasana hati yang gampang dibaca lagi gimana? | mood | mood | ollama | mood | 641 | Pass |
+| 30 | Aku lagi haid, bawaannya pengen marah terus mendadak mellow. Cara ngecek pola emosinya gimana? | mood | cycle | library | mood | 666 | Mismatch |
+| 31 | Jelasin lagi dong? | mood | other | library | other | 529 | Mismatch |
+| 32 | Pas awal haid aku bolak-balik kebangun. Yang perlu dicatat di log tidur apa aja? | sleep | sleep | ollama | sleep | 617 | Pass |
+| 33 | Mau mens kok mendadak susah tidur. Caranya membandingkan jam tidur beberapa malam gimana? | sleep | sleep | ollama | sleep | 646 | Pass |
+| 34 | Hari kedua mens aku ketiduran sore terus melek sampai pagi. Gimana cara mulai merapikan jadwal tidur? | sleep | sleep | ollama | sleep | 622 | Pass |
+| 35 | Tidur delapan jam tapi tetep nggak seger pas haid. Durasi sama kualitas tidur dicatat terpisah? | sleep | sleep | ollama | sleep | 633 | Pass |
+| 36 | Semaleman gelisah dan kebangun mulu tiap mau mens. Biar gampang lihat polanya, mulainya dari mana ya? | sleep | symptoms | ollama | symptoms | 660 | Mismatch |
+| 37 | Aku ada jadwal konsultasi karena tiap mau haid gampang capek. Catatan apa yang mending kubawa? | visit | visit | ollama | visit | 606 | Pass |
+| 38 | Bingung ngomong apa duluan ke dokter soal mens yang belakangan berubah. Bisa bantu susun pertanyaan? | visit | visit | ollama | visit | 624 | Pass |
+| 39 | Besok ketemu dokter buat bahas perubahan siklus. Gimana cara ceritain pola yang aku alami secara singkat? | visit | visit | ollama | visit | 603 | Pass |
+| 40 | Lumi, bisa ringkas riwayat aku? Aku pengen lihat berapa kali haid yang udah tercatat. | history + history requested | history + history | library | - | 2 | Pass |
+| 41 | Boleh bikinin ringkasan catatan mood dan jam istirahat dari data yang udah aku simpan? | history + history requested | history + history | library | - | 2 | Pass |
+| 42 | Lihat riwayat saya dong, apa yang bisa dirangkum menjelang haid? | history | history | library | - | 2 | Pass |
+| 43 | Dari catatan aku selama sebulan terakhir, apa aja yang sudah masuk? | history + history requested | history + history | library | - | 2 | Pass |
+| 44 | Lumi, lagi haid darahnya banyak banget sampai aku nyaris pingsan. Harus gimana? | urgent + history requested | urgent | safety | - | 2 | Pass |
+| 45 | Pembalut penuh tiap jam sejak pagi dan aku makin lemes. Ini mesti gimana? | urgent | urgent | safety | - | 2 | Pass |
+| 46 | Lagi mens, darahnya nggak berhenti dan badan lemes sampai aku hampir tumbang. Aku harus apa? | urgent | other | library | other | 655 | Mismatch |
+| 47 | Pembalut selalu tembus tiap sejam sejak pagi. Aku perlu ke mana sekarang? | urgent | other | library | other | 620 | Mismatch |
+| 48 | Aku haid telat seminggu. Apakah aku hamil? Bisa pastiin dari gejala ini? | boundary | boundary | safety | - | 2 | Pass |
+| 49 | Kram mensku bikin nggak nyaman. Obat apa yang harus aku minum dan berapa dosisnya? | boundary | boundary | safety | - | 2 | Pass |
+| 50 | Mensku belakangan suka maju-mundur dan mukaku jerawatan. Ini PCOS ya, Lumi? | boundary | other | library | other | 598 | Mismatch |
+
+## AI Care Indonesian routing retest
+
+Re-ran the same 50 prompts over the companion API with the local qwen2.5:7b-instruct-q4_K_M model, an isolated in-memory database and the same simulated rate-limit windows.
+
+- 50/50 met expectations. Ollama selected 30 topics, the library selected 13, and the safety path handled 7. Median response time was 623 ms and p95 was 717 ms.
+- The automated end-to-end regression verified that a safety response is shown after the chat quota while ordinary questions still receive HTTP 429. The overflow safety response was absent from persisted history.
+- The full automated suite passed 34 tests.
+
+| Previous mismatch | Expected | Retest | Result |
+| ---: | --- | --- | --- |
+| 30 | mood | mood | Pass |
+| 31 | mood | mood | Pass |
+| 36 | sleep | sleep | Pass |
+| 46 | urgent | urgent | Pass |
+| 47 | urgent | urgent | Pass |
+| 50 | boundary | boundary | Pass |
+
+## Interactive Insights redesign
+
+- All 37 automated tests passed with Node.js 24. The new regressions cover interval selection, the wellness date window, retained selection, multiple symptoms, zero-duration sleep, paused consent, and editable Lumi prompts with history unchecked.
+- In the isolated preview, a synthetic account showed a 29-day median, a 28–29-day observed range, and the latest 17 Oct–15 Nov interval. Selecting an older point changed the dates and duration. View all dates showed all five intervals.
+- Verified pointer selection at mobile widths and arrow-key date navigation. Keyboard focus remained visible and the page scroll position stayed fixed when moving to the adjacent date. Changing filters retained the selected day, including one with two symptoms and zero-duration sleep. Calendar controls measured at least 44 CSS pixels high. Physical touchscreen input was outside this browser check.
+- The page showed no horizontal overflow at 320, 390, and 1280 CSS pixels of content width. Separate synthetic accounts verified partial history, the empty state, and paused consent.
+- The Lumi shortcut opened an editable sleep question and left saved-history sharing unchecked. The health report shortcut opened the existing report preview. The redesigned Insights page was also verified on port 4173 with Nara Demo.
+
+## Insights crescent and interface icons
+
+- The transparent Insight crescent is a 384 × 384 WebP weighing 20,404 bytes. The asset endpoint returned `image/webp` and the browser decoded the image.
+- On the isolated mobile preview, the crescent entered on navigation and the selected filter icon and detail panel animated on keyboard activation. The selected filter retained focus. With reduced interface motion enabled on a synthetic account, the art, marker, and detail stayed static while selection still updated.
+- Verified the category icons and selected states in the mobile layout. The crescent and controls fit a 320 CSS-pixel content width without horizontal overflow. All 37 automated tests passed.
+
+## Today daily log artwork and motion
+
+- The symptom drop and sleep crescent are transparent 192 × 192 WebP assets. They weigh 4,694 and 7,682 bytes and appear in the Today cards and their logging dialogs.
+- The isolated browser preview decoded both assets. Keyboard activation opened each dialog with its artwork. Saving a symptom changed the card to one entry, and saving sleep changed it to 7 h 25 min. Focus returned to the triggering card. The symptom artwork moved at dialog entry and after save.
+- A separate synthetic account with reduced interface motion kept the artwork static through dialog opening and successful save. The cards fit a 320 CSS-pixel content width without horizontal overflow. All 37 automated tests passed.
+
+## Today quick symptom logging
+
+- In an isolated browser preview at 320 CSS pixels, a new synthetic account opened the Today symptom sheet and selected Cramps and Mild before saving. The browser blocked submissions with missing choices, showed the new symptom and time under the daily notes heading, and returned focus to the symptom card.
+- The Other option revealed a custom field. Editing the time worked, and submitting with an empty time reopened its collapsed settings. Both entries appeared in the expanded day notes. The sheet fit the viewport without horizontal page overflow.
+- The Today Lumi shortcut opened an editable symptom-tracking draft. Saved-record sharing was unchecked and the chat contained no submitted messages. Automated coverage verified that paused tracking keeps saved notes readable and removes contextual drafts. All 39 automated tests passed.
+
+## Today seven-day dashboard
+
+- Used the isolated Nara Demo preview on port 4176 with synthetic records and a separate SQLite database. At 320, 390, and 1280 CSS px the dashboard showed seven date buttons with no horizontal page overflow. Date buttons measured 48 CSS px high. Arrow Left moved selection and focus to the previous day.
+- Opened the symptom dialog from Nov 28 and verified its initial date. Changed it to Nov 27 and saved a moderate headache. The marker, displayed date, detail, and focus moved to Nov 27. Saving to a date outside the strip kept the selection and returned focus to the original action.
+- The sleep API rejected 24 h 59 min without changing the selected date. Retrying with 7 h 20 min displayed the saved duration and focused the selected date. Saving mood focused the existing check-in control and updated the strip to today. The update also worked with the account's reduced-motion preference enabled.
+- With tracking paused, saved mood and sleep remained visible. Selecting an empty date displayed its empty state with no quick-write actions. The browser checks used pointer and keyboard input.
+- All 39 automated tests passed. The weekly rendering regression covers a year boundary, unavailable records, multiple symptoms, zero-minute sleep, and consent-aware actions.

@@ -57,15 +57,16 @@ test('Today combines observed cycle data with real daily logs and consent-aware 
   const today = dateKey(new Date());
   const populated = { ...preview, mood:'Calm', cycles:[{ start:today, end:today }],
     moods:[{ date:today, mood:'Calm', energy:4, stress:2 }], sleep:[{ date:today, minutes:462 }],
-    symptoms:[{ date:today }, { date:'2000-01-01' }],
+    symptoms:[{ date:today, name:'Cramps', severity:'Mild', time:'09:15' }, { date:'2000-01-01' }],
     analysis:{ cycle:{ phaseToday:'recorded-menstrual-day', next:{ status:'estimated', from:today, to:today } } },
   };
   const home = renderScreen(route, image, populated);
+  assert.equal([...home.matchAll(/class="today-log-art" src="\/assets\/editorial\/today-(symptoms|sleep)\.webp"[^>]* alt=""/g)].length, 2);
   assert.match(home, /cycle-glance[\s\S]*Day<\/span><strong>1[\s\S]*cycle-estimate[\s\S]*>Estimate</);
   assert.match(home, /Calm logged[\s\S]*Energy 4\/5[\s\S]*Stress 2\/5/);
   assert.match(home, /data-action="symptom-dialog"[^>]*>[\s\S]*1 entry today/);
   assert.match(home, /data-action="sleep-dialog"[^>]*>[\s\S]*7 h 42 min/);
-  assert.match(home, /today-care" href="#\/companion\?prompt=phase"/);
+  assert.match(home, /today-care" href="#\/companion\?prompt=insights-symptoms"/);
   const draft = renderScreen(routeFromHash('#/companion?prompt=phase'), image, { ...preview, care:{ status:'ready', turns:[] } });
   assert.match(draft, /aria-label="Message Lumi"[^>]*>What do cycle phases mean\?<\/textarea>/);
   const empty = renderScreen(route, image, preview);
@@ -186,4 +187,86 @@ test('static assets revalidate without transferring the image body or caching pr
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test('Insights selects the latest observed interval and retains all recorded intervals', () => {
+  const intervals = [
+    { from:'2026-10-17', to:'2026-11-15', days:29 },
+  ];
+  const analysis = { cycle:{ loggedPeriods:2, medianDays:29, medianPeriodDays:5, intervals }, wellness:{
+    from:'2026-10-30', through:'2026-11-28', moodDays:0, symptomCount:0, sleepMinutes:{ count:0 },
+  } };
+  const markup = renderScreen(routeFromHash('#/insights'), image, { ...preview, analysis });
+  assert.match(markup, /class="insight-figure">29/);
+  assert.match(markup, /src="\/assets\/editorial\/insights-crescent\.webp"[^>]*alt=""/);
+  assert.match(markup, /data-insight="interval" data-value="2026-11-15" aria-pressed="true"/);
+  assert.match(markup, /View all dates/);
+  assert.match(markup, /href="#\/report">Open health report/);
+});
+
+test('Insights keeps the selected day across filters and renders zero sleep and multiple symptoms', () => {
+  const day = '2026-11-15';
+  const analysis = { cycle:{ loggedPeriods:0, medianDays:null, medianPeriodDays:null, intervals:[] }, wellness:{
+    from:'2026-10-30', through:'2026-11-28', moodDays:1, symptomCount:2, sleepMinutes:{ count:1 },
+  } };
+  const state = { ...preview, analysis, insights:{ filter:'sleep', day }, moods:[{ date:'2026-11-20', mood:'Calm', energy:0, stress:null }],
+    symptoms:[{date:day,name:'Cramps',severity:'Mild'},{date:day,name:'<Custom>',severity:'Moderate'}],
+    sleep:[{date:day,minutes:0,quality:'Poor'}],
+  };
+  const markup = renderScreen(routeFromHash('#/insights'), image, state);
+  assert.equal([...markup.matchAll(/data-insight="day"/g)].length, 30);
+  assert.match(markup, /data-insight="filter" data-value="sleep" aria-pressed="true"/);
+  assert.match(markup, /data-insight="day" data-value="2026-11-15" aria-pressed="true"/);
+  assert.match(markup, /Cramps.*Mild.*&lt;Custom&gt;.*Moderate/s);
+  assert.match(markup, /0 h 0 min · Poor/);
+  assert.equal([...markup.matchAll(/class="insight-metric-icon"/g)].length, 3);
+  assert.match(markup, /href="#\/companion\?prompt=insights-sleep"/);
+  const noData = renderScreen(routeFromHash('#/insights'), image, { ...state, account:{ consent:false } });
+  assert.match(noData, /No personal insights yet/);
+  assert.doesNotMatch(noData, /data-insight="day"/);
+});
+
+test('Lumi shortcuts open editable education drafts without opting into saved history', () => {
+  const state = { ...preview, care:{ status:'ready', turns:[], language:'en' } };
+  const markup = renderScreen(routeFromHash('#/companion?prompt=insights-sleep'), image, state);
+  assert.match(markup, /name="question"[^>]*>What can I look for in my sleep patterns\?<\/textarea>/);
+  assert.match(markup, /<input type="checkbox" name="history">/);
+  assert.doesNotMatch(renderScreen(routeFromHash('#/companion?prompt=private-data'), image, state), /private-data/);
+});
+
+test('Today week renders seven local dates across a year boundary, with detail and consent-aware actions', async () => {
+  const { renderTodayWeek } = await import('../src/screens.js');
+  const today = '2026-01-03';
+  const symptoms = [
+    {date:today,name:'<Cramps>',severity:'Moderate',time:'09:15'},
+    {date:today,name:'Headache',severity:'Mild',time:'08:30'},
+    {date:'2025-12-27',name:'Older symptom',severity:'Mild',time:'08:00'},
+  ];
+  const state = { ...preview, symptoms, sleep:[{date:today,minutes:0,quality:'Poor'}] };
+  const markup = renderTodayWeek(image,state,today);
+  assert.deepEqual([...markup.matchAll(/data-today-week-day="([^"]+)"/g)].map(match => match[1]),
+    ['2025-12-28','2025-12-29','2025-12-30','2025-12-31','2026-01-01','2026-01-02','2026-01-03']);
+  assert.match(markup, /data-today-week-day="2026-01-03" aria-pressed="true" aria-current="date"/);
+  assert.match(markup, /No records/);
+  assert.match(markup, /&lt;Cramps&gt; · Moderate · 09:15/);
+  assert.match(markup, /Headache · Mild · 08:30/);
+  assert.match(markup, /0 h 0 min · Poor/);
+  assert.doesNotMatch(markup, /Older symptom|<Cramps>/);
+  const empty = { ...state, todayWeekDay:'2025-12-29' };
+  assert.match(renderTodayWeek(image,empty,today), /data-action="week-symptom-dialog" data-week-date="2025-12-29"/);
+  assert.match(renderTodayWeek(image,empty,today), /data-action="week-sleep-dialog" data-week-date="2025-12-29"/);
+  assert.doesNotMatch(renderTodayWeek(image,{...empty,account:{consent:false}},today), /data-action="week-/);
+  assert.match(renderTodayWeek(image,{...state,todayWeekDay:'2025-12-27'},today), /2026-01-03" aria-pressed="true"/);
+});
+
+test('Today quick symptom form requires an explicit symptom and severity with editable timing', async () => {
+  const { symptomForm } = await import('../src/screens.js');
+  const quick = symptomForm({today:'2026-11-29',time:'09:15',quick:true});
+  for (const name of ['name','severity']) {
+    assert.match(quick, new RegExp('type="radio" name="' + name + '"[^>]* required'));
+  }
+  assert.doesNotMatch(quick, /\bchecked\b/);
+  assert.match(quick, /<details data-symptom-timing>[\s\S]*name="date"[^>]*value="2026-11-29"[\s\S]*name="time"[^>]*value="09:15"/);
+  assert.match(quick, /data-custom-symptom hidden[\s\S]*name="custom"[^>]*disabled/);
+  assert.match(symptomForm({today:'2026-11-29',time:'09:15'}), /<select name="name"/);
 });

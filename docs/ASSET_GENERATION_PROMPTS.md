@@ -243,3 +243,20 @@ Generate a single production UI expression asset for LUNARA Ritme Harian. Muted 
 ### Low
 
 Generate a single production UI expression asset for LUNARA Ritme Harian. Muted blue-lilac porcelain #BCC1D8, twilight shading. Sloping sympathetic brows, small dot eyes pointed down and a subtle frown; no tears. Design: original tiny soft sculpted object that resembles a symmetric 5-lobed rounded flower, face seen head-on at eye level. A softly inflated matte porcelain form with shallow scallops, subdued off-white highlights, dark aubergine thin clear engraved expression, minimal cheek detail. Precisely centered alone in SQUARE image, object occupies about 68% of canvas width, centered with empty transparent margins. Same generic geometry as a soft flower stamp, no border stroke along the outside. Preserve recognizability at 38px while feeling dimensional at 140px, calm Japanese editorial ceramics, soft upper-left light, strong enough facial line contrast, no hard ground shadow, no text, no letter, no UI, no gradient scene or tile; a genuine transparent background and clean alpha edges. A single character, one view.
+
+## Insights crescent accent
+
+Generated with the built-in ImageGen tool and encoded as a 384 × 384 transparent WebP for the cycle summary. The interface applies motion separately.
+
+> Create one refined, isolated transparent PNG cutout asset for the LUNARA menstrual-wellness journal, to animate as an accent in the upper right of a warm blush mobile analytics card. Tight centered square composition with generous 10% transparent edge padding. A softly luminous thin crescent moon made of layered translucent dusty-rose organza, an incomplete hairline orbital ring with exactly three tiny refined blush and plum pearl points following its curve, and a very delicate pressed petal shape trailing along the lower right. Crescent opens toward upper right. Premium material study, realistic tactile detail of sheer fabric, delicate pearlescent edge, quiet diffuse studio light, low contrast shades rose quartz, mauve and pale lilac. It should be clearly recognizable at 90 pixels; bold simple outer silhouette, crescent is the focal point, low fine detail. True alpha background, no colored backdrop, no checkerboard, no floor or shadows beyond the object, no app mockup, no background gradients, no text, no lettering, no graphic frame, no extra decorative stars. A single standalone illustration.
+
+## Today daily log icons
+
+Generated separately with the built-in ImageGen tool. The app shows the transparent 192 × 192 WebP exports in Today and the logging dialogs, with interface motion applied in the browser.
+
+Shared prompt
+
+> LUNARA Today wellness journal UI icon, single premium handcrafted 3D object cutout. [Subject below.] Match an editorial rose-quartz and lilac aesthetic, smooth matte porcelain and diffuse overhead studio light. Object fills 78% of a square canvas, centered in both axes, facing mostly straight forward with slight elevation. One simple saturated silhouette, discernible immediately as a 38px icon on a pale pink or ivory card. Alpha transparent background with no drop shadow beyond object, no text, no checkerboard, no background, no border, no scene, no additional objects.
+
+- Symptoms. A single softly rounded dusty-rose ceramic droplet with one shallow, readable ripple engraved on the lower half, and a tiny attached curved seam highlight. Slightly tilted left, warm mauve in recesses, no red liquid.
+- Sleep. A single lavender ceramic crescent curled around one small pale lilac fabric cushion. Cloud-soft folded silk on the cushion, crescent remains the dominant readable shape. Tip opens toward the right.

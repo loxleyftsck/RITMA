@@ -1,5 +1,5 @@
 import { button, createImage, escapeHtml, field, icon } from './components.js';
-import { carePrompts, dateKey, moodPortrait, moods, primaryNav, renderScreen, routeFromHash, symptoms } from './screens.js';
+import { careDraft, carePrompts, dateKey, moodPortrait, moods, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 
 const app = document.querySelector('#app');
@@ -19,7 +19,7 @@ function initialState() {
   return {
     step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], analysis: null, selectedDate: '',
     month: { year: now.getFullYear(), month: now.getMonth() }, care: { status:'idle', language:'en' },
-    report: defaultReportRange(dateKey(now)), reduceMotion: false,
+    report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false,
   };
 }
 
@@ -88,6 +88,7 @@ function render(focusPage = false) {
     return;
   }
   const content = renderScreen(route, image, state);
+  const prompt = route.name === 'companion' && careDraft(route.query.get('prompt'));
   const active = relatives[route.name] ?? route.name;
   const standalonePrivacy = route.name === 'privacy' && !state.account?.onboarded;
   if (entryRoutes.has(route.name) || standalonePrivacy) {
@@ -108,18 +109,33 @@ function render(focusPage = false) {
   if (focusPage) {
     window.scrollTo(0, 0);
     heading.focus({ preventScroll: true });
-    if (route.name === 'companion') document.querySelector('#latest-answer')?.scrollIntoView({ block:'start' });
+    if (route.name === 'insights') revealInsightsCrescent();
+    if (route.name === 'companion' && !prompt) document.querySelector('#latest-answer')?.scrollIntoView({ block:'start' });
   }
+  const timeline = document.querySelector('.insight-timeline');
+  if (timeline) timeline.scrollLeft = timeline.scrollWidth;
   if (route.name === 'companion') {
     if (state.care.status === 'idle') loadCare();
     if (state.care.pending) playMascot(document.querySelector('[data-care-pending] img'));
-    if (state.care.status === 'ready' && route.query.get('prompt') === 'phase') history.replaceState(null, '', '#/companion');
+    if (state.care.status === 'ready' && prompt) {
+      history.replaceState(null, '', '#/companion');
+      if (!state.care.pending) document.querySelector('[data-form="care"] textarea')?.focus();
+    }
   }
 }
 
-function modal(title, content) {
-  dialog.innerHTML = `<div class="modal-title"><h2 id="dialog-title">${title}</h2><button class="icon-button" data-action="close-dialog" aria-label="Close dialog">${icon('close')}</button></div><p class="form-error" role="alert"></p>${content}`;
+function modal(title, content, art = '') {
+  delete dialog.dataset.weekEntry;
+  const heading = `<h2 id="dialog-title">${title}</h2>`;
+  const label = art ? `<div class="modal-log-heading">${image(art, { className:'modal-log-art', decorative:true, eager:true })}${heading}</div>` : heading;
+  dialog.innerHTML = `<div class="modal-title">${label}<button class="icon-button" data-action="close-dialog" aria-label="Close dialog">${icon('close')}</button></div><p class="form-error" role="alert"></p>${content}`;
   dialog.showModal();
+  const illustration = dialog.querySelector('.modal-log-art');
+  if (illustration && motionAllowed()) {
+    illustration.decode().then(() => {
+      if (dialog.open) reveal(illustration, { y:5, duration:220 });
+    }, () => {});
+  }
 }
 
 function periodModal(start, selectedDate = state.selectedDate) {
@@ -135,30 +151,25 @@ function periodModal(start, selectedDate = state.selectedDate) {
     <div class="actions"><button class="action primary" type="submit">Save period</button>${record ? button('remove-period', 'Remove period', { style: 'secondary' }) : ''}</div></form>`);
 }
 
-function symptomModal() {
-  modal('Log a symptom', `<form data-form="symptom" class="form-stack">
-    <label class="field"><span>Symptom</span><select name="name" required>${symptoms.map(name => `<option>${name}</option>`).join('')}</select></label>
-    <div data-custom-symptom hidden>${field('Custom symptom', 'custom', 'text', 'maxlength="60" disabled')}</div>
-    <label class="field"><span>Severity</span><select name="severity" required><option>Mild</option><option>Moderate</option><option>Severe</option></select></label>
-    <div class="form-columns">${field('Date', 'date', 'date', `value="${dateKey(new Date())}" max="${dateKey(new Date())}" required`)}
-    ${field('Time', 'time', 'time', `value="${localTime()}" required`)}</div>
-    <button class="action primary" type="submit">Save symptom</button></form>`);
+function symptomModal(selectedDate) {
+  const now = new Date();
+  const time = [now.getHours(), now.getMinutes()].map(value => String(value).padStart(2, '0')).join(':');
+  const quick = routeFromHash(location.hash).name === 'home';
+  modal('Log a symptom', symptomForm({ today:dateKey(now), time, quick, selectedDate }), 'editorial/today-symptoms');
+  dialog.dataset.weekEntry = String(Boolean(selectedDate));
 }
 
-function localTime() {
-  const date = new Date();
-  return [date.getHours(), date.getMinutes()].map(value => String(value).padStart(2, '0')).join(':');
-}
-
-function sleepModal() {
+function sleepModal(selectedDate) {
   const today = dateKey(new Date());
-  const existing = state.sleep.find(entry => entry.date === today);
+  const date = selectedDate ?? today;
+  const existing = state.sleep.find(entry => entry.date === date);
   modal('Log sleep', `<form data-form="sleep" class="form-stack">
-    ${field('Date', 'date', 'date', `value="${today}" max="${today}" required`)}
+    ${field('Date', 'date', 'date', `value="${date}" max="${today}" required`)}
     <div class="form-columns">${field('Hours', 'hours', 'number', `min="0" max="24" value="${existing ? Math.floor(existing.minutes / 60) : ''}" required`)}
     ${field('Minutes', 'minutes', 'number', `min="0" max="59" value="${existing ? existing.minutes % 60 : '0'}" required`)}</div>
     <label class="field"><span>Sleep quality</span><select name="quality" required>${['Restful','Mixed','Poor'].map(quality => `<option ${existing?.quality === quality ? 'selected' : ''}>${quality}</option>`).join('')}</select></label>
-    <button class="action primary" type="submit">Save sleep</button></form>`);
+    <button class="action primary" type="submit">Save sleep</button></form>`, 'editorial/today-sleep');
+  dialog.dataset.weekEntry = String(Boolean(selectedDate));
 }
 
 function privacyModal(kind) {
@@ -221,9 +232,11 @@ async function loadCare() {
   } catch {
     care.status = 'error';
   }
-  if (state.care === care && routeFromHash(location.hash).name === 'companion') {
+  const route = routeFromHash(location.hash);
+  if (state.care === care && route.name === 'companion') {
+    const hasDraft = care.status === 'ready' && careDraft(route.query.get('prompt'));
     render();
-    document.querySelector('#latest-answer')?.scrollIntoView({ block:'start' });
+    if (!hasDraft) document.querySelector('#latest-answer')?.scrollIntoView({ block:'start' });
   }
 }
 
@@ -283,8 +296,10 @@ const actions = {
   'month-next': () => shiftMonth(1),
   'period-dialog': () => periodModal(),
   'today-period-dialog': () => periodModal(undefined, dateKey(new Date())),
-  'symptom-dialog': symptomModal,
-  'sleep-dialog': sleepModal,
+  'symptom-dialog': () => symptomModal(),
+  'sleep-dialog': () => sleepModal(),
+  'week-symptom-dialog': control => symptomModal(control.dataset.weekDate),
+  'week-sleep-dialog': control => sleepModal(control.dataset.weekDate),
   'privacy-consent-dialog': () => privacyModal('consent'),
   'privacy-export-dialog': () => privacyModal('export'),
   'privacy-delete-dialog': () => privacyModal('delete'),
@@ -314,11 +329,42 @@ const actions = {
   },
 };
 
-function closeAndUpdate(focusAction, message) {
+function closeAndUpdate(focusAction, message, savedWeekDay = false) {
+  const fromWeek = dialog.dataset.weekEntry === 'true';
   dialog.close();
   render();
-  document.querySelector(`[data-action="${focusAction}"]`)?.focus();
+  const control = fromWeek
+    ? document.querySelector(`[data-action="week-${focusAction}"]`)
+      ?? document.querySelector('[data-today-week-day][aria-pressed="true"]')
+    : document.querySelector(`[data-action="${focusAction}"]`);
+  control?.focus({ preventScroll:fromWeek });
+  if (savedWeekDay) reveal(document.querySelector('[data-today-week-detail]'), { y:4, duration:200 });
+  if (control?.classList.contains('today-log')) {
+    playMotion(control.querySelector('.today-log-art'), [
+      { transform:'translateY(1px) scale(.96)' },
+      { transform:'translateY(-3px) scale(1.06)' },
+      { transform:'translateY(0) scale(1)' },
+    ], 230);
+  }
   notify(message);
+}
+
+
+function refreshTodayWeek(focus = false) {
+  const week = document.querySelector('[data-today-week]');
+  if (!week) return;
+  week.outerHTML = renderTodayWeek(image, state, dateKey(new Date()));
+  if (focus) document.querySelector('[data-today-week-day][aria-pressed="true"]')?.focus({ preventScroll:true });
+}
+
+function selectSavedWeekDay(date) {
+  if (routeFromHash(location.hash).name !== 'home') return false;
+  const first = new Date();
+  const today = dateKey(first);
+  first.setDate(first.getDate() - 6);
+  if (date < dateKey(first) || date > today) return false;
+  state.todayWeekDay = date;
+  return true;
 }
 
 function currentPeriodAction() {
@@ -372,10 +418,85 @@ async function write(task, control) {
   }
 }
 
+function revealInsightsCrescent() {
+  const crescent = document.querySelector('.insight-cycle-art');
+  if (!crescent || !motionAllowed()) return;
+  crescent.decode().then(() => playMotion(crescent, [
+    { opacity:.22, transform:'translateY(8px) rotate(-8deg)' },
+    { opacity:.85, transform:'translateY(0) rotate(0)' },
+  ], 480), () => {});
+}
+
+function selectInsight(control) {
+  const content = document.querySelector('[data-insights-content]');
+  const { insight, value } = control.dataset;
+  if (!content || control.getAttribute('aria-pressed') === 'true') return;
+  const disclosure = [...content.querySelectorAll('[data-insight-disclosure][open]')].map(element => element.dataset.insightDisclosure);
+  const timelineOffset = content.querySelector('.insight-timeline')?.scrollLeft ?? 0;
+  if (insight === 'filter') state.insights.day = content.querySelector('[data-insight="day"][aria-pressed="true"]').dataset.value;
+  state.insights[insight] = value;
+  content.innerHTML = renderInsightsContent(image, state);
+  for (const details of content.querySelectorAll('[data-insight-disclosure]')) {
+    details.open = disclosure.includes(details.dataset.insightDisclosure);
+  }
+  const timeline = content.querySelector('.insight-timeline');
+  if (timeline) timeline.scrollLeft = timelineOffset;
+  const selected = [...content.querySelectorAll(`[data-insight="${insight}"]`)].find(element => element.dataset.value === value);
+  selected?.focus({ preventScroll:true });
+  const marker = selected?.querySelector('.insight-point, .insight-day-mark > *, .icon') ?? selected;
+  playMotion(marker, [{ transform:'scale(.87)' }, { transform:'scale(1.14)' }, { transform:'scale(1)' }], 200);
+  const detail = content.querySelector(`[data-insight-detail="${insight === 'interval' ? 'interval' : 'day'}"]`);
+  if (detail) {
+    reveal(detail, { y:3, duration:150 });
+    if (insight !== 'filter') {
+      const summary = insight === 'interval' ? detail.innerText : detail.querySelector('h3').textContent;
+      document.querySelector('[data-insight-announcement]').textContent = `${summary.trim()} selected.`;
+    }
+  }
+}
+
+function navigateInsightDays(event) {
+  const focused = event.target.closest('[data-insight="day"]');
+  if (!focused) return;
+  const moves = { ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7 };
+  if (!Object.hasOwn(moves,event.key) && !['Home','End'].includes(event.key)) return;
+  event.preventDefault();
+  const buttons = [...focused.parentElement.querySelectorAll('[data-insight="day"]')];
+  const index = buttons.indexOf(focused);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : index + moves[event.key];
+  buttons[next]?.click();
+}
+
+document.addEventListener('keydown', navigateInsightDays);
+
+function navigateTodayWeek(event) {
+  const day = event.target.closest('[data-today-week-day]');
+  if (!day || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const days = [...day.parentElement.querySelectorAll('[data-today-week-day]')];
+  const index = days.indexOf(day);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? days.length - 1 : index + (event.key === 'ArrowLeft' ? -1 : 1);
+  days[next]?.click();
+}
+
+document.addEventListener('keydown', navigateTodayWeek);
+
+
 document.addEventListener('click', event => {
   if (event.target.closest('.skip')) {
     event.preventDefault();
     document.querySelector('#main')?.focus();
+    return;
+  }
+  const weekDay = event.target.closest('[data-today-week-day]');
+  if (weekDay) {
+    state.todayWeekDay = weekDay.dataset.todayWeekDay;
+    refreshTodayWeek(true);
+    return;
+  }
+  const insight = event.target.closest('button[data-insight]');
+  if (insight) {
+    selectInsight(insight);
     return;
   }
   const control = event.target.closest('button[data-action],button[data-mood],button[data-date],button[data-care-prompt],button[data-period-start]');
@@ -386,9 +507,14 @@ document.addEventListener('click', event => {
   if (periodStart) periodModal(periodStart);
   if (mood && moods.includes(mood)) {
     write(async () => {
-      await api('mood', { date: dateKey(new Date()), mood });
+      const day = dateKey(new Date());
+      await api('mood', { date:day, mood });
       showSavedMood(control);
       refreshMoodSummary();
+      if (selectSavedWeekDay(day)) {
+        refreshTodayWeek();
+        reveal(document.querySelector('[data-today-week-detail]'), { y:4, duration:200 });
+      }
       notify(`Mood saved as ${mood.toLowerCase()}.`);
     }, control);
   }
@@ -418,13 +544,18 @@ dialog.addEventListener('change', event => {
     event.target.form.elements.quality.value = entry?.quality ?? 'Restful';
     return;
   }
-  if (!event.target.matches('[data-form="symptom"] select[name="name"]')) return;
+  if (!event.target.matches('[data-form="symptom"] :is(select[name="name"], input[name="name"]:checked)')) return;
   const input = dialog.querySelector('[name="custom"]');
   const custom = event.target.value === 'Other';
   input.closest('[data-custom-symptom]').hidden = !custom;
   input.disabled = !custom;
   input.required = custom;
 });
+
+dialog.addEventListener('invalid', event => {
+  const timing = event.target.closest('[data-symptom-timing]');
+  if (timing) timing.open = true;
+}, true);
 
 function preferences(data) {
   return {
@@ -544,11 +675,11 @@ const submit = {
   },
   async symptom(data, form) {
     await api('symptom', { ...Object.fromEntries(data), id: submissionId(form) });
-    closeAndUpdate('symptom-dialog', 'Symptom saved.');
+    closeAndUpdate('symptom-dialog', 'Symptom saved.', selectSavedWeekDay(data.get('date')));
   },
   async sleep(data) {
     await api('sleep', { date: data.get('date'), minutes: Number(data.get('hours')) * 60 + Number(data.get('minutes')), quality: data.get('quality') });
-    closeAndUpdate('sleep-dialog', 'Sleep saved.');
+    closeAndUpdate('sleep-dialog', 'Sleep saved.', selectSavedWeekDay(data.get('date')));
   },
   async care(data, form) {
     const care = state.care;

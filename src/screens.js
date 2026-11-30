@@ -175,6 +175,55 @@ export function moodPortrait(image, selected) {
   return `<div class="mood-portrait-art">${portrait}</div><p>${mood || 'Choose a mood'}</p>`;
 }
 
+export function symptomForm({ today, time, quick = false, selectedDate = today }) {
+  const picker = (name, label, values) => {
+    if (!quick) return `<label class="field"><span>${label}</span><select name="${name}" required>${values.map(value => `<option>${value}</option>`).join('')}</select></label>`;
+    return `<fieldset class="quick-symptom-options"><legend>${label}</legend><div>${values.map(value =>
+      `<label><input type="radio" name="${name}" value="${value}" required><span>${value}</span></label>`).join('')}</div></fieldset>`;
+  };
+  const timing = `<div class="form-columns">
+    ${field('Date', 'date', 'date', `value="${selectedDate}" max="${today}" required`)}
+    ${field('Time', 'time', 'time', `value="${time}" required`)}
+  </div>`;
+  return `<form data-form="symptom" class="form-stack${quick ? ' quick-symptom' : ''}">
+    ${picker('name', 'Symptom', symptoms)}
+    <div data-custom-symptom hidden>${field('Custom symptom', 'custom', 'text', 'maxlength="60" disabled')}</div>
+    ${picker('severity', 'Severity', ['Mild','Moderate','Severe'])}
+    ${quick ? `<details data-symptom-timing${selectedDate !== today ? ' open' : ''}><summary>Edit date and time</summary>${timing}</details>` : timing}
+    <button class="action primary" type="submit">Save symptom</button></form>`;
+}
+
+
+export function renderTodayWeek(image, state, today) {
+  const start = new Date(today + 'T00:00:00Z');
+  start.setUTCDate(start.getUTCDate() - 6);
+  const days = wellnessDays({ from:start.toISOString().slice(0, 10), through:today }, state);
+  const selected = days.get(state.todayWeekDay) ?? days.get(today);
+  const weekday = new Intl.DateTimeFormat('en', { weekday:'short', timeZone:'UTC' });
+  const dayButtons = [...days.values()].map(day => {
+    const active = day === selected;
+    const markers = [
+      day.mood && ['Mood', moods.includes(day.mood.mood) ? image('mood/' + day.mood.mood.toLowerCase(), { decorative:true }) : icon(insightFilters.mood.icon)],
+      day.symptoms.length && ['Symptoms', icon(insightFilters.symptoms.icon)],
+      day.sleep && ['Sleep', icon(insightFilters.sleep.icon)],
+    ].filter(Boolean);
+    const label = markers.length ? markers.map(([name]) => name).join(', ') : 'No records';
+    return `<button type="button" data-today-week-day="${day.date}" aria-pressed="${active}" ${day.date === today ? 'aria-current="date"' : ''} ${active ? '' : 'tabindex="-1"'} aria-label="${formatDate(day.date)}, ${label}">
+      <span>${weekday.format(new Date(day.date + 'T00:00:00Z'))}</span><time datetime="${day.date}">${Number(day.date.slice(-2))}</time><span class="today-week-marks" aria-hidden="true">${markers.map(([,mark]) => mark).join('')}</span>
+    </button>`;
+  });
+  const empty = !selected.mood && !selected.symptoms.length && !selected.sleep;
+  const actions = empty && state.account?.consent !== false ? `<div class="today-week-actions">
+      <button type="button" class="action secondary" data-action="week-symptom-dialog" data-week-date="${selected.date}">Log symptom</button>
+      <button type="button" class="action secondary" data-action="week-sleep-dialog" data-week-date="${selected.date}">Log sleep</button>
+    </div>` : '';
+  return `<section class="surface today-week" data-today-week aria-labelledby="today-week-title">
+    <h2 id="today-week-title">Last 7 days</h2>
+    <div class="today-week-days" role="group" aria-label="Daily records. Use left and right arrow keys to choose a date.">${dayButtons.join('')}</div>
+    <div data-today-week-detail>${insightDayDetail(selected, undefined, { showTime:true })}${actions}</div>
+  </section>`;
+}
+
 const cycleQuestion = 'What do cycle phases mean?';
 
 function home(image, state) {
@@ -184,8 +233,10 @@ function home(image, state) {
   const name = state.name ? `, ${escapeHtml(state.name)}` : '';
   const paused = state.account?.consent === false;
   const checkIn = state.moods.find(entry => entry.date === today);
-  const symptomCount = state.symptoms.filter(entry => entry.date === today).length;
+  const todaySymptoms = state.symptoms.filter(entry => entry.date === today);
+  const symptomCount = todaySymptoms.length;
   const sleepEntry = state.sleep.find(entry => entry.date === today);
+  const carePrompt = symptomCount ? 'insights-symptoms' : sleepEntry ? 'insights-sleep' : checkIn ? 'insights-mood' : 'phase';
   return `<div class="home-heading"><p><time datetime="${today}">${displayDay}</time></p>${heading('Welcome' + name + '.')}</div>
     <div class="home-grid">
       ${cycleAtAGlance(image, state, today, paused)}
@@ -193,17 +244,20 @@ function home(image, state) {
         <div class="choice-grid">${moodChoices(image, state.mood, paused)}</div>
         <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(checkIn.mood)} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">Energy ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">Stress ${checkIn.stress}/5</span>`}` : ''}</div>
       </section>
+      ${renderTodayWeek(image, state, today)}
       <section class="today-logs" aria-label="Daily logs">
-        ${todayLog(paused, 'symptoms', 'symptom-dialog', symptomCount ? 'Log another symptom' : 'Log symptom', symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : 'No entries today', 'plus')}
-        ${todayLog(paused, 'sleep', 'sleep-dialog', sleepEntry ? 'Edit sleep' : 'Log sleep', sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : 'No entry today', 'moon')}
+        ${todayLog(image, paused, 'symptoms', 'symptom-dialog', symptomCount ? 'Log another symptom' : 'Log symptom', symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : 'No entries today')}
+        ${todayLog(image, paused, 'sleep', 'sleep-dialog', sleepEntry ? 'Edit sleep' : 'Log sleep', sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : 'No entry today')}
       </section>
-      <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=phase'}">${image('care/lumi', { decorative:true })}<div><h2>${paused ? 'AI Care history' : 'Ask Lumi'}</h2><p>${paused ? 'Read your previous conversations.' : cycleQuestion}</p></div>${icon('chevron')}</a>
+      <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}">${image('care/lumi', { decorative:true })}<div><h2>${paused ? 'AI Care history' : 'Ask Lumi'}</h2><p>${paused ? 'Read your previous conversations.' : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
     </div>`;
 }
 
-function todayLog(paused, href, action, label, status, glyph) {
-  const content = `${icon(glyph)}<span><strong>${paused ? (href === 'sleep' ? 'Sleep history' : 'Symptom history') : label}</strong><span>${status}</span></span>`;
-  return paused ? `<a class="surface today-log" href="#/${href}">${content}</a>` : `<button class="surface today-log" type="button" data-action="${action}">${content}</button>`;
+function todayLog(image, paused, href, action, label, status) {
+  const art = image('editorial/today-' + href, { className:'today-log-art', decorative:true, eager:true });
+  const content = `${art}<span><strong>${paused ? (href === 'sleep' ? 'Sleep history' : 'Symptom history') : label}</strong><span>${status}</span></span>`;
+  const attributes = `class="surface today-log" data-log-kind="${href}"`;
+  return paused ? `<a ${attributes} href="#/${href}">${content}</a>` : `<button ${attributes} type="button" data-action="${action}">${content}</button>`;
 }
 
 function cycle(image, state) {
@@ -279,40 +333,168 @@ function sleep(image, state) {
     <section class="surface detail-image">${image('wellness/sleep-recovery', { decorative: true })}</section></div>`;
 }
 
-function historyChart(cycle) {
-  const values = cycle.intervals.slice(-7);
-  const scale = Math.max(...values.map(entry => entry.days), 1);
-  return `<section class="surface sample-chart"><div class="section-top"><h2>Time between logged starts</h2><span>Observed history</span></div>
-    ${values.length ? `<ol class="chart" aria-label="Recent intervals between period starts">${values.map(entry => `<li style="--bar:${entry.days / scale * 100}%"><strong>${entry.days} days</strong><span aria-hidden="true"></span><small>${formatDate(entry.to, shortDate)}</small></li>`).join('')}</ol>` : '<p>Log at least two period starts to see the time between them.</p>'}
-    <dl class="summary-list chart-summary"><div><dt>Median interval</dt><dd>${cycle.medianDays === null ? '—' : formatMetric(cycle.medianDays) + ' days'}</dd></div>
-    <div><dt>Median recorded period length</dt><dd>${cycle.medianPeriodDays === null ? '—' : formatMetric(cycle.medianPeriodDays) + ' days'}</dd></div></dl>
-    ${values.length ? `<details><summary>View dates and lengths</summary><ul class="entry-list">${cycle.intervals.toReversed().map(entry => `<li>${formatDate(entry.from)} – ${formatDate(entry.to)} <strong>${entry.days} days</strong></li>`).join('')}</ul></details>` : ''}
-    <p class="analysis-note">The interval uses logged start dates. Missing entries may lengthen an interval. Period length uses records with a confirmed end date.</p>
+const insightFilters = {
+  "mood": {
+    "label": "Mood",
+    "icon": "mood-face",
+    "draft": "What can I look for in my mood check-ins?"
+  },
+  "symptoms": {
+    "label": "Symptoms",
+    "icon": "symptom-drop",
+    "draft": "How can I track recurring cycle symptoms?"
+  },
+  "sleep": {
+    "label": "Sleep",
+    "icon": "sleep-stars",
+    "draft": "What can I look for in my sleep patterns?"
+  }
+};
+
+export function careDraft(prompt) {
+  if (prompt === 'phase') return cycleQuestion;
+  const topic = prompt?.startsWith('insights-') ? prompt.slice(9) : '';
+  return Object.hasOwn(insightFilters, topic) ? insightFilters[topic].draft : '';
+}
+
+function insightTimeline(image, cycle, selectedInterval) {
+  const recent = cycle.intervals.slice(-7);
+  const selected = recent.find(entry => entry.to === selectedInterval) ?? recent.at(-1);
+  const recentDays = recent.map(entry => entry.days);
+  const low = Math.min(...recentDays);
+  const high = Math.max(...recentDays);
+  const range = low === high ? String(low) : `${low}–${high}`;
+  const duration = cycle.medianPeriodDays == null ? 'Unavailable' : `${formatMetric(cycle.medianPeriodDays)} days`;
+  return `<section class="insight-card insight-cycle" aria-labelledby="insight-cycle-title">
+    <div class="insight-cycle-summary">
+      ${image('editorial/insights-crescent', { className:'insight-cycle-art', decorative:true, eager:true })}
+      <div class="insight-cycle-median"><h2 id="insight-cycle-title">Cycle history</h2>
+        <p class="insight-figure">${cycle.medianDays == null ? '—' : `${formatMetric(cycle.medianDays)} <small>days</small>`}</p>
+        <p>Median interval between period starts</p>
+        ${selected ? `<p class="insight-cycle-range">${range} days across ${quantity(recent.length, 'recent interval')}</p>` : ''}
+      </div>
+      <div class="insight-cycle-length"><strong>${duration}</strong><p>Median recorded period length</p></div>
+    </div>
+    <div class="insight-cycle-history">
+      <h3 class="insight-section-title"><span class="insight-heading-icon">${icon('cycle-orbit')}</span>Cycle timeline</h3>
+      ${selected ? `<ol class="insight-timeline" aria-label="Recent intervals between period starts">
+        ${recent.map(entry => `<li><button type="button" data-insight="interval" data-value="${entry.to}" aria-pressed="${entry === selected}" aria-label="${formatDate(entry.to, shortDate)}, ${quantity(entry.days, 'day')}">
+          <strong>${entry.days}</strong><span class="insight-point" aria-hidden="true"></span><time datetime="${entry.to}">${formatDate(entry.to, shortDate)}</time>
+        </button></li>`).join('')}
+      </ol>
+      <div class="insight-interval-detail" data-insight-detail="interval"><span><time datetime="${selected.from}">${formatDate(selected.from, shortDate)}</time> – <time datetime="${selected.to}">${formatDate(selected.to, shortDate)}</time></span><strong>${quantity(selected.days, 'day')}</strong></div>
+      <details data-insight-disclosure="dates"><summary>View all dates</summary><ul class="entry-list">${cycle.intervals.toReversed().map(entry => `<li>${formatDate(entry.from)} – ${formatDate(entry.to)} <strong>${quantity(entry.days, 'day')}</strong></li>`).join('')}</ul>
+        <p class="analysis-note">Missing starts may lengthen an interval. Period lengths use records with confirmed end dates.</p>
+      </details>` : '<p class="insight-muted">Log at least two period starts to see the time between them.</p>'}
+    </div>
   </section>`;
 }
 
-function wellnessCards(wellness) {
-  const score = stat => stat.average === null ? '—' : `${formatMetric(stat.average)}/5 (${quantity(stat.count, 'entry', 'entries')})`;
-  const symptomText = (count, days) => `${quantity(count, 'entry', 'entries')} across ${quantity(days, 'day')}`;
-  const counts = (groups, suffix) => groups.length ? `<ul class="entry-list">${groups.map(group => `<li><strong>${escapeHtml(group.name)}</strong> <span>${suffix(group)}</span></li>`).join('')}</ul>` : '';
-  return `<div class="analysis-heading"><h2>Wellness in the last 30 days</h2><p>${formatDate(wellness.from)} – ${formatDate(wellness.through)}</p></div>
-    <div class="wellness-grid"><section class="surface prose"><h2>Mood and check-ins</h2>
-      <p>${quantity(wellness.moodDays, 'day')} with a mood check-in</p>${counts(wellness.moodCounts, group => quantity(group.days, 'day'))}
-      <dl class="summary-list"><div><dt>Average energy</dt><dd>${score(wellness.energy)}</dd></div><div><dt>Average stress</dt><dd>${score(wellness.stress)}</dd></div></dl></section>
-    <section class="surface prose"><h2>Symptoms logged</h2><p>${symptomText(wellness.symptomCount, wellness.symptomDays)}</p>
-      ${counts(wellness.symptomCounts, group => symptomText(group.count, group.days))}${link('symptoms', 'View symptom tracker', { glyph: 'right' })}</section>
-    <section class="surface prose"><h2>Sleep logged</h2><p>${wellness.sleepMinutes.count ? `Average ${formatMetric(wellness.sleepMinutes.average / 60)} h across ${quantity(wellness.sleepMinutes.count, 'logged night')}.` : 'No sleep entries in this window.'}</p>
-      ${link('sleep', 'View sleep tracker', { glyph: 'right' })}</section></div>
-    <p class="analysis-note">Summaries use saved entries only. A day without an entry has no recorded value.</p>`;
+function wellnessDays({ from, through }, state) {
+  const days = new Map();
+  const cursor = new Date(from + 'T00:00:00Z');
+  const end = new Date(through + 'T00:00:00Z');
+  while (cursor <= end) {
+    const date = cursor.toISOString().slice(0, 10);
+    days.set(date, { date, weekday:cursor.getUTCDay(), mood:null, symptoms:[], sleep:null });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  for (const mood of state.moods) {
+    const day = days.get(mood.date);
+    if (day) day.mood = mood;
+  }
+  for (const symptom of state.symptoms) days.get(symptom.date)?.symptoms.push(symptom);
+  for (const sleep of state.sleep) {
+    const day = days.get(sleep.date);
+    if (day) day.sleep = sleep;
+  }
+  return days;
+}
+
+function insightDayDetail(day, filter, { showTime = false } = {}) {
+  const mood = day.mood;
+  const sleep = day.sleep;
+  const scores = mood ? [mood.energy != null ? `Energy ${mood.energy}/5` : '', mood.stress != null ? `Stress ${mood.stress}/5` : ''].filter(Boolean) : [];
+  const moodText = mood?.mood ? escapeHtml(mood.mood) : '';
+  const symptoms = day.symptoms.map(entry => `${escapeHtml(entry.name)} · ${escapeHtml(entry.severity)}${showTime && entry.time ? ` · ${escapeHtml(entry.time)}` : ''}`);
+  const sleepText = sleep ? `${Math.floor(sleep.minutes / 60)} h ${sleep.minutes % 60} min · ${escapeHtml(sleep.quality)}` : '';
+  const actions = filter && day[filter] && (filter !== 'symptoms' || day.symptoms.length) ? link(`companion?prompt=insights-${filter}`, `Ask Lumi about ${filter}`, { glyph:'spark' }) : '';
+  const metrics = [
+    ['mood', [moodText, ...scores].filter(Boolean).join(' · ')],
+    ['symptoms', symptoms.length ? `<ul>${symptoms.map(entry => `<li>${entry}</li>`).join('')}</ul>` : ''],
+    ['sleep', sleepText],
+  ];
+  return `<div class="insight-day-detail" data-insight-detail="day">
+    <h3><time datetime="${day.date}">${formatDate(day.date)}</time></h3>
+    ${mood || day.symptoms.length || sleep ? `<dl>${metrics.map(([key,value]) => `<div data-insight-metric="${key}"><dt><span class="insight-metric-icon">${icon(insightFilters[key].icon)}</span>${insightFilters[key].label}</dt><dd>${value || 'No entry'}</dd></div>`).join('')}</dl>` : '<p class="insight-muted">No records for this day.</p>'}
+    ${actions || ''}
+  </div>`;
+}
+
+function insightWellnessTotals(wellness) {
+  const { moodDays, symptomCount, symptomDays, sleepMinutes, energy, stress } = wellness;
+  const score = value => value?.average == null ? 'Unavailable' : `${formatMetric(value.average)}/5`;
+  const groups = (items, label) => items?.length ? `<ul class="entry-list">${items.map(entry => `<li>${escapeHtml(entry.name)} <strong>${label(entry)}</strong></li>`).join('')}</ul>` : '';
+  return `<details data-insight-disclosure="totals"><summary>View 30-day totals</summary>
+    <dl class="summary-list">
+      <div><dt>Mood check-ins</dt><dd>${quantity(moodDays,'day')}</dd></div>
+      <div><dt>Average energy</dt><dd>${score(energy)}</dd></div>
+      <div><dt>Average stress</dt><dd>${score(stress)}</dd></div>
+      <div><dt>Symptoms logged</dt><dd>${quantity(symptomCount,'entry','entries')} across ${quantity(symptomDays ?? 0,'day')}</dd></div>
+      <div><dt>Average sleep</dt><dd>${sleepMinutes.count ? `${formatMetric(sleepMinutes.average / 60)} h across ${quantity(sleepMinutes.count,'night')}` : 'Unavailable'}</dd></div>
+    </dl>
+    ${groups(wellness.moodCounts, entry => quantity(entry.days,'day'))}
+    ${groups(wellness.symptomCounts, entry => quantity(entry.count,'entry','entries'))}
+  </details>`;
+}
+
+function insightWellness(image, state) {
+  const { wellness } = state.analysis;
+  const days = wellnessDays(wellness, state);
+  const first = days.values().next().value;
+  const selected = days.get(state.insights?.day) ?? [...days.values()].findLast(day => day.mood) ?? days.get(wellness.through);
+  const filter = Object.hasOwn(insightFilters,state.insights?.filter) ? state.insights.filter : 'mood';
+  const count = filter === 'mood' ? wellness.moodDays : filter === 'symptoms' ? wellness.symptomDays : wellness.sleepMinutes.count;
+  const hasRecord = day => filter === 'symptoms' ? day.symptoms.length > 0 : Boolean(day[filter]);
+  const dayButton = day => {
+    const active = day === selected;
+    const recorded = hasRecord(day);
+    const mood = day.mood?.mood;
+    const marker = filter === 'mood' && moods.includes(mood)
+      ? image('mood/' + mood.toLowerCase(), { decorative:true })
+      : icon(insightFilters[filter].icon);
+    const label = recorded ? filter === 'mood' && mood ? mood : `${insightFilters[filter].label} recorded` : 'No entry';
+    return `<button type="button" data-insight="day" data-value="${day.date}" aria-pressed="${active}" ${active ? '' : 'tabindex="-1"'} class="insight-day${recorded ? ' has-record' : ''}" aria-label="${formatDate(day.date)}, ${escapeHtml(label)}"><time datetime="${day.date}">${Number(day.date.slice(-2))}</time><span class="insight-day-mark" aria-hidden="true">${recorded ? marker : ''}</span></button>`;
+  };
+  return `<section class="insight-card insight-wellness" aria-labelledby="insight-wellness-title" data-filter="${filter}">
+    <h2 id="insight-wellness-title">Wellness over 30 days</h2>
+    <p class="insight-muted">${formatDate(wellness.from,shortDate)} – ${formatDate(wellness.through)}</p>
+    <div class="insight-filters" role="group" aria-label="Wellness filters">
+      ${Object.entries(insightFilters).map(([key,{label,icon:glyph}]) => `<button type="button" data-insight="filter" data-value="${key}" aria-pressed="${filter === key}">${icon(glyph)}${label}</button>`).join('')}
+    </div>
+    <div class="insight-days" role="group" aria-label="Daily records. Use arrow keys to choose a date.">
+      ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(label => `<span class="insight-weekday" aria-hidden="true">${label}</span>`).join('')}
+      ${'<span aria-hidden="true"></span>'.repeat((first.weekday + 6) % 7)}
+      ${[...days.values()].map(dayButton).join('')}
+    </div>
+    <p class="insight-coverage">${quantity(count ?? 0,'day')} with ${filter === 'mood' ? 'mood check-ins' : filter === 'symptoms' ? 'symptoms logged' : 'sleep logged'}</p>
+    ${insightDayDetail(selected,filter)}
+    ${insightWellnessTotals(wellness)}
+  </section>`;
+}
+
+export function renderInsightsContent(image, state) {
+  return `<div class="insight-layout">${insightTimeline(image,state.analysis.cycle,state.insights?.interval)}${insightWellness(image,state)}</div>
+    <div class="insight-report">${link('report','Open health report',{ style:'secondary', glyph:'note' })}</div>`;
 }
 
 function insights(image, state) {
-  const analysis = state.analysis;
-  const title = heading('Insights', 'Review timing and wellness patterns in your recorded history.');
-  if (!analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count)) {
-    return title + empty(image, 'empty-states/no-insights', 'No personal insights yet', 'Log a period or a wellness check-in to see your real history here.', link('cycle', 'Open cycle tracker', { style: 'secondary', glyph: 'right' }));
+  const { analysis } = state;
+  const title = heading('Insights','Patterns from your own records.');
+  if (state.account?.consent === false || !analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count)) {
+    return title + empty(image,'empty-states/no-insights','No personal insights yet','Log a period or a wellness check-in to see your real history here.',link('cycle','Open cycle tracker',{ style:'secondary', glyph:'right' }));
   }
-  return `${title}${historyChart(analysis.cycle)}${wellnessCards(analysis.wellness)}`;
+  return `${title}<div data-insights-content>${renderInsightsContent(image,state)}</div><p class="insight-announcement" data-insight-announcement role="status"></p>`;
 }
 
 export const carePrompts = [
@@ -342,7 +524,7 @@ function companion(image, state, query) {
   if (care.status !== 'ready') return title + '<section class="surface prose"><p role="status">Loading conversation…</p></section>';
   const { turns, modelConfigured, language, pending } = care;
   const paused = state.account && !state.account.consent;
-  const draft = !pending && query.get('prompt') === 'phase' ? cycleQuestion : '';
+  const draft = !pending ? careDraft(query.get('prompt')) : '';
   const emblem = image('care/lumi', { className:'care-avatar', decorative:true });
   const waitingMascot = image('care/lumi', { className:'care-avatar', decorative:true, motion:'care/lumi-thinking' });
   return `${title}

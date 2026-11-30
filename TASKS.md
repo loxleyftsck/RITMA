@@ -54,3 +54,18 @@
 
 - [x] Review the [goal, asset inventory and mobile backlog](docs/MOBILE_VISUAL_TASKS.md).
 - [x] Integrate and verify mobile polish tasks MV-01 through MV-07 in the local preview.
+
+## Insights redesign
+
+### First release
+
+- [x] **INS-01 — Cycle summary and selectable timeline.** Update `src/screens.js`, `src/app.js`, and `src/styles.css` on `#/insights`. Make the median interval the primary figure and show the median duration separately. Replace the tall bars with selectable points for the most recent observed intervals. Select the latest interval by default and show its start date, end date, and length. Keep all recorded intervals available under **View all dates**. Preserve the empty state for fewer than two logged starts and show missing medians as unavailable. The cycle demo should show the 28–29-day range and the selected 17 Oct–15 Nov interval as 29 days.
+- [x] **INS-02 — Thirty-day wellness calendar and selected-day details.** Use the current wellness date window and the account's saved mood, symptom, and sleep records. Add **Mood**, **Symptoms**, and **Sleep** filters that change the markers while keeping the selected date. Initially select the latest date with a mood entry in the window, or the last date of the window if none exists. Show that day's mood, symptom names and severities, and sleep duration and quality where recorded. Distinguish dates without a record and keep recorded zero values intact. Reuse the existing Insights empty and paused-consent behavior.
+- [x] **INS-03 — Verify the Insights redesign.** Run `npm test`. In an isolated browser preview, check the populated, empty, partial, and paused-consent states with synthetic data. Verify mouse, touch, and keyboard selection, visible focus, accessible selected states, and a day with multiple symptoms. Check 320 px, 390 px, and desktop widths for overflow and confirm the selected detail updates without jumping the page. Record the results in [the QA report](docs/QA_REPORT.md).
+
+### Follow-up tasks
+
+- [x] **INS-04 — Contextual Ask Lumi shortcut.** Offer a topic-level shortcut when a selected day has a relevant entry. Open an editable educational question in AI Care. Leave the per-message saved-record summary unchecked and require the user to send the draft.
+- [x] **INS-05 — Open the Health Report from Insights.** Add an **Open health report** action that takes the user to the existing report preview. Keep date review, journal-note consent, and PDF/CSV export in the report flow.
+
+Product references [Flo cycle history](https://help.flo.health/hc/en-us/articles/4407228784276-Analyzing-your-cycles-and-symptoms) and [Flo symptom calendar](https://help.flo.health/hc/en-us/articles/4406826542740-Logging-your-symptoms).

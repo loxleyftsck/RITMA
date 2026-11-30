@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { analyzeHistory } from './cycle-intelligence.mjs';
-import { answerCare } from './companion.mjs';
+import { answerCare, careSafetyReply } from './companion.mjs';
 import { buildReport, reportFileName, reportRangeError } from '../src/report-data.js';
 import { createReportCsv, createReportPdf } from './report-export.mjs';
 import { rateLimiter, requestOriginAllowed } from './security.mjs';
@@ -152,7 +152,10 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
   }
 
   function limit(response, key, count, duration = 60_000) {
-    if (limiter(key, count, duration)) return;
+    if (!limiter(key, count, duration)) rejectRateLimit(response, duration);
+  }
+
+  function rejectRateLimit(response, duration) {
     response.setHeader('Retry-After', String(Math.ceil(duration / 1000)));
     throw new ClientError(429, 'Too many requests. Wait and try again.');
   }
@@ -259,13 +262,22 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
     if (revision !== revisionFor(userId)) throw new ClientError(409, 'This conversation changed in another tab. Reload the page before continuing.');
   }
 
-  async function sendCare(user, body, token) {
+  async function sendCare(user, body, token, response) {
     const id = recordId(body.id);
     const question = text(body.question, 'Question', 1, 1200);
     const language = fromList(body.language, ['en','id'], 'reply language');
     if (body.includeHistory !== undefined) validate(typeof body.includeHistory === 'boolean', 'Choose whether to include your history.');
     ensureRevision(user.id, body.revision);
     if (existingTurn.get(user.id, id)) return thread(user.id);
+    const safetyReply = careSafetyReply(question, language);
+    const duration = 60_000;
+    if (!limiter('care:' + user.id, 12, duration)) {
+      if (!safetyReply) rejectRateLimit(response, duration);
+      const current = thread(user.id);
+      // Show the safety message without an extra database write or model request.
+      const turn = { id, question, reply:safetyReply, language, historyUsed:false, createdAt:new Date().toISOString() };
+      return { ...current, turns:[...current.turns.slice(-39), turn] };
+    }
     const previousTopic = lastTopic.get(user.id)?.topic;
     const consentRevision = latestConsentEvent.get(user.id).revision;
     const checkConsent = () => {
@@ -276,7 +288,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       }
     };
     const answer = await answerCare({
-      question, language, includeHistory: body.includeHistory === true, previousTopic, routeTopic,
+      question, language, includeHistory: body.includeHistory === true, previousTopic, routeTopic, safetyReply,
       readHistory: () => {
         checkConsent();
         return analyzeHistory(trackingRecords(user.id), localDay());
@@ -496,8 +508,10 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       if (request.headers['x-lunara-account'] !== user.id) {
         throw new ClientError(409, 'Your account changed in another tab. Reload and try again.');
       }
-      const [routeClass, quota] = path === '/api/report/export' ? ['export',12] : path === '/api/companion' ? ['care',12] : ['write',90];
-      limit(response, routeClass + ':' + user.id, quota);
+      if (path !== '/api/companion') {
+        const [routeClass, quota] = path === '/api/report/export' ? ['export',12] : ['write',90];
+        limit(response, routeClass + ':' + user.id, quota);
+      }
       if (path === '/api/privacy/consent') {
         changeConsent(user, body);
         reply(response, 200, snapshot(byEmail.get(user.email)));
@@ -517,7 +531,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       if (path === '/api/companion' || path === '/api/companion/clear') {
         if (path === '/api/companion' && !user.consent_at) throw new ClientError(403, 'Tracking consent is paused. Resume it in Privacy & data before sending.');
         if (!user.onboarding_complete) throw new ClientError(403, 'Complete tracking setup before using AI Care.');
-        const data = path === '/api/companion' ? await sendCare(user, body, token) : clearCare(user, body);
+        const data = path === '/api/companion' ? await sendCare(user, body, token, response) : clearCare(user, body);
         if (path === '/api/companion/clear') audit('conversation-clear', 'success', user.id);
         reply(response, 200, data);
         return;

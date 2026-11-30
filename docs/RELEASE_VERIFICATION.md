@@ -32,3 +32,19 @@
 | Documentation and navigation | User, developer and operating guides are present. Phase 10 browser flows and route tests verified sampled navigation. A full manual review of all feature paths was outside the rehearsal. |
 
 This is a local production-readiness handoff. The public release checklist in [the production runbook](PRODUCTION_RUNBOOK.md) remains open for the chosen host, operator privacy review, certificate renewal, alerts, public approval and post-deploy smoke. Cross-platform deployment and graceful stop via the target supervisor remain to be exercised. See [Phase 10 QA](QA_REPORT.md) for prior browser evidence.
+
+## November 28 local rehearsal
+
+The current working tree, including the Insights redesign and Indonesian AI Care routing changes, was tested in a fresh source copy on Windows x64 with Node.js 24.22.3. The production-mode process used a loopback listener, synthetic accounts, an encrypted temporary SQLite database, and a disposable certificate trusted by the test clients.
+
+| Check | Result |
+| --- | --- |
+| Locked dependencies and tests | `npm ci --ignore-scripts` installed 16 packages. All 37 automated tests passed. |
+| HTTPS smoke | Readiness, shell, security headers, asset revalidation, and the signed-out session passed before and after restoring the database. |
+| Signed-in flow | The production cookie had Secure, HttpOnly, and SameSite=Strict flags. Synthetic consent, period and mood records, an Indonesian AI Care safety reply, and a private CSV export passed. |
+| Encrypted backup and restore | Backup and restored copy passed integrity verification at schema 4. HTTPS sign-in to the restored instance returned the saved consent, period range, and mood. |
+| Request logs | Inspected 19 request events for the absence of synthetic credentials, identifiers, session cookies, and the database key. |
+| Paced mixed load | 12 synthetic accounts completed 576 operations. All 144 journal entries persisted and 72 CSV exports stayed account-scoped. The in-flight AI Care request completed during server close. Encrypted database quick check passed. |
+| Local latency | p95 was 7.7 ms for readiness, 15.8 ms for journal writes, 8.7 ms for session snapshots, 13.1 ms for CSV exports, and 185 ms for PDF exports. These are loopback measurements from the paced load check. |
+
+A staging or production target has yet to be selected. Host setup, public TLS renewal, edge throttling, monitoring, operator privacy review, and launch approval remain open in the [production runbook](PRODUCTION_RUNBOOK.md#public-release-checklist).

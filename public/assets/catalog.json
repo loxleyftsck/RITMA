@@ -593,6 +593,51 @@
     "status": "ImageGen · integrated locally"
   },
   {
+    "id": "editorial/today-symptoms",
+    "src": "/assets/editorial/today-symptoms.webp",
+    "width": 192,
+    "height": 192,
+    "format": "webp",
+    "alt": "",
+    "usage": "Decorative ceramic drop for symptom logging",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "ImageGen · integrated locally"
+  },
+  {
+    "id": "editorial/today-sleep",
+    "src": "/assets/editorial/today-sleep.webp",
+    "width": 192,
+    "height": 192,
+    "format": "webp",
+    "alt": "",
+    "usage": "Decorative lavender crescent and cushion for sleep logging",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "ImageGen · integrated locally"
+  },
+  {
+    "id": "editorial/insights-crescent",
+    "src": "/assets/editorial/insights-crescent.webp",
+    "width": 384,
+    "height": 384,
+    "format": "webp",
+    "alt": "",
+    "usage": "Decorative crescent in the Insights cycle summary",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "ImageGen · integrated locally"
+  },
+  {
     "id": "mood/radiant",
     "src": "/assets/mood/radiant.webp",
     "width": 256,

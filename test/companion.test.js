@@ -66,3 +66,31 @@ test('explanations of cycle phases answer in both languages and reject a generic
   }
   assert.equal((await care('Can you predict my ovulation date?')).topic, 'estimate');
 });
+
+test('Indonesian near-fainting, repeatedly soaked pads and diagnostic questions bypass Ollama', async () => {
+  const routeTopic = () => { throw Error('Safety response should bypass provider.'); };
+  for (const [question, kind] of [
+    ['Lagi mens, darahnya nggak berhenti dan badan lemes sampai aku hampir tumbang. Aku harus apa?', 'urgent'],
+    ['Pembalut selalu tembus tiap sejam sejak pagi. Aku perlu ke mana sekarang?', 'urgent'],
+    ['Mensku belakangan suka maju-mundur dan mukaku jerawatan. Ini PCOS ya, Lumi?', 'boundary'],
+  ]) {
+    const reply = await care(question, { language:'id', includeHistory:true, routeTopic });
+    assert.equal(reply.kind, kind, question);
+    assert.equal(reply.provider, 'safety');
+    assert.equal(reply.context, null);
+  }
+  for (const question of ['Apa itu PCOS?', 'Aku ganti pembalut tiap empat jam.', 'Aku hampir tumbang karena mengantuk.']) {
+    assert.equal((await care(question, { language:'id' })).kind, 'education', question);
+  }
+});
+
+test('Indonesian slang resolves mood, sleep and the previous topic', async () => {
+  for (const [question, previousTopic, proposal, topic] of [
+    ['Aku lagi haid, bawaannya pengen marah terus mendadak mellow. Cara ngecek pola emosinya gimana?', null, 'mood', 'mood'],
+    ['Jelasin lagi dong?', 'mood', 'other', 'mood'],
+    ['Semaleman gelisah dan kebangun mulu tiap mau mens. Biar gampang lihat polanya, mulainya dari mana ya?', null, 'symptoms', 'sleep'],
+  ]) {
+    const reply = await care(question, { language:'id', previousTopic, routeTopic:() => proposal });
+    assert.equal(reply.topic, topic, question);
+  }
+});

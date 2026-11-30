@@ -289,3 +289,34 @@ test('report files are scoped to their account, selected dates, and explicit jou
     await server.close();
   }
 });
+
+test('AI Care still shows a safety reply after the chat quota without saving an extra turn', async () => {
+  let modelCalls = 0;
+  const server = await listen(':memory:', async () => { modelCalls++; return 'sleep'; });
+  try {
+    const owner = await server.call('register', { body:registration });
+    const post = body => server.call('companion', { session:owner, body });
+    const get = () => server.call('companion', { session:owner });
+    assert.equal((await server.call('preferences', { session:owner, body:setup })).status, 200);
+    const send = question => post({ id:randomUUID(), revision:0, language:'id', includeHistory:true, question });
+
+    for (let index = 0; index < 12; index++) {
+      assert.equal((await send('Bagaimana mencatat tidur?')).status, 200);
+    }
+    const limited = await send('Bagaimana mencatat tidur?');
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get('retry-after'), '60');
+
+    const urgent = await send('Aku haid dan nyaris pingsan.');
+    assert.equal(urgent.status, 200);
+    const { reply, historyUsed } = urgent.json.turns.at(-1);
+    assert.equal(reply.kind, 'urgent');
+    assert.equal(reply.context, null);
+    assert.equal(historyUsed, false);
+    assert.equal(modelCalls, 12);
+    assert.equal((await get()).json.turns.length, 12);
+    assert.equal((await send('Bagaimana mencatat tidur?')).status, 429);
+  } finally {
+    await server.close();
+  }
+});

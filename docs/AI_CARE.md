@@ -12,7 +12,7 @@ Supported topics include cycle timing, estimates, symptom logging, mood check-in
 
 The form’s optional saved-record checkbox is cleared after each message. When selected, Node builds a limited summary of period counts and intervals plus recent wellness metrics for the authorized account. The model receives only the current typed question and fixed routing instructions. The app sends no saved history, journal text, account identifiers or previous conversation turns to the model.
 
-The active encrypted SQLite database stores the question, answer, language, date and whether a saved-record summary was included. The UI shows the latest 40 exchanges. Clearing the conversation removes all saved exchanges for that account from the active database, including attached summaries. Clearing invalidates in-flight turns. Older backup files have separate retention. Withdrawing tracking consent also pauses new messages and invalidates replies that are still generating. See [storage and consent](DATA_PROTECTION.md).
+The active encrypted SQLite database stores the question, answer, language, date and whether a saved-record summary was included. The UI shows the latest 40 exchanges. If the account has reached its chat rate limit, a matched safety response can still be displayed for the current request. These responses are excluded from chat history. Clearing the conversation removes all saved exchanges for that account from the active database, including attached summaries. Clearing invalidates in-flight turns. Older backup files have separate retention. Withdrawing tracking consent also pauses new messages and invalidates replies that are still generating. See [storage and consent](DATA_PROTECTION.md).
 
 ## Local provider configuration
 

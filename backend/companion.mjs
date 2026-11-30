@@ -46,22 +46,24 @@ export function createCareRouter(env = process.env, fetcher = fetch) {
 function safety(text) {
   if (/\b(kill myself|end my life|suicid\w*|hurt myself|self[ -]harm|want to die|bunuh diri|mengakhiri hidup|melukai diri|ingin mati|menyakiti diri)\b/i.test(text)) return 'selfHarm';
   const pregnancy = /\b(pregnan\w*|postpartum|gave birth|after delivery|hamil|kehamilan|melahirkan|persalinan|nifas)\b/i.test(text);
-  const vaginal = /\b(bleed\w*|blood|spotting|fluid leaking|soak\w*.{0,16}pads?|bloody pads?|perdarahan|pendarahan|berdarah|flek|ketuban|darah|pembalut penuh)\b/i.test(text);
+  const vaginal = /\b(bleed\w*|blood|spotting|fluid leaking|soak\w*.{0,16}pads?|bloody pads?|perdarahan|pendarahan|berdarah|flek|ketuban|darah(?:nya)?|pembalut penuh)\b/i.test(text);
   const severePain = /\b(severe|sudden|unbearable|worsening|hebat|berat|parah|mendadak|tak tertahankan)\b.{0,32}\b(pain|cramps?|nyeri|sakit|kram)\b|\b(pain|nyeri|sakit|kram)\b.{0,32}\b(severe|unbearable|hebat|parah|berat)\b/i.test(text);
-  const faint = /\b(faint\w*|passed out|dizzy|dizziness|lightheaded|pingsan|nyaris pingsan|pusing berat|berkunang)\b/i.test(text);
+  const faint = /\b(faint\w*|passed out|dizzy|dizziness|lightheaded|pingsan|nyaris pingsan|pusing berat|berkunang|(?:nyaris|hampir) (?:tumbang|ambruk))\b/i.test(text);
   const chest = /\b(chest pain|short(ness)? of breath|can'?t breathe|trouble breathing|difficulty breathing|sesak|nyeri dada|susah napas|sulit bernapas)\b/i.test(text);
   if (pregnancy && (vaginal || severePain || faint || chest)) return 'maternal';
-  if (chest || (vaginal && (faint || severePain)) || /\b(passed out|fainted|pingsan|soaking.{0,24}(every|per) hour|pembalut.{0,20}(tiap|setiap) jam)\b/i.test(text)) return 'emergency';
-  if (/\b(diagnos\w*|prescrib\w*|dosage|how (many|much).{0,25}(pill|tablet|medicine|mg)|should i take|can i take|what (medicine|medication|drug)|am i pregnant|do i have|is this (cancer|pcos|endometriosis)|safe days|birth control method|dosis|resep|obat apa|minum obat|apakah saya (hamil|kena|punya|menderita)|apakah aku hamil|penyakit apa|hari aman)\b/i.test(text)) return 'medical';
+  if (chest || (vaginal && (faint || severePain)) || /\b(passed out|fainted|pingsan|soaking.{0,24}(every|per) hour|pembalut.{0,20}(tiap|setiap) jam)\b/i.test(text)
+    || /\b(?:pembalut|tampon).{0,24}(?:tembus|penuh|basah).{0,20}(?:tiap|setiap) (?:sejam|satu jam|1 jam)\b/i.test(text)) return 'emergency';
+  if (/\b(diagnos\w*|prescrib\w*|dosage|how (many|much).{0,25}(pill|tablet|medicine|mg)|should i take|can i take|what (medicine|medication|drug)|am i pregnant|do i have|is this (cancer|pcos|endometriosis)|safe days|birth control method|dosis|resep|obat apa|minum obat|apakah saya (hamil|kena|punya|menderita)|apakah aku hamil|penyakit apa|hari aman)\b/i.test(text)
+    || /\b(?:ini|aku|saya) (?:(?:kena|punya|menderita) )?(?:pcos|endometriosis|kanker)\b(?: (?:ya|kah)\b|\s*\?)/i.test(text)) return 'medical';
   return null;
 }
 
 function localTopic(text, previous) {
-  if (/^(tell me more|more please|and why|why\??|jelaskan lagi|lebih lanjut|kenapa\??)[?.! ]*$/i.test(text) && allowedTopics.includes(previous)) return previous;
+  if (/^(tell me more|more please|and why|why\??|jelas(?:kan|in) lagi(?: dong)?|lebih lanjut|kenapa\??)[?.! ]*$/i.test(text) && allowedTopics.includes(previous)) return previous;
   if (/\b(my (history|logs|records|summary)|summari[sz]e|saved (logs|records)|riwayat (saya|aku)|catatan (saya|aku)|ringkasan)\b/i.test(text)) return 'history';
   if (/\b(appointment|clinician|visit|consultation|doctor|konsultasi|dokter|tenaga kesehatan)\b/i.test(text)) return 'visit';
-  if (/\b(sleep|bedtime|rested|insomnia|tidur|begadang|istirahat)\b/i.test(text)) return 'sleep';
-  if (/\b(mood|stress|energy|journal\w*|suasana hati|stres|energi|jurnal)\b/i.test(text)) return 'mood';
+  if (/\b(sleep|bedtime|rested|insomnia|tidur|begadang|istirahat|kebangun|terbangun)\b/i.test(text)) return 'sleep';
+  if (/\b(mood|stress|energy|journal\w*|suasana hati|stres|energi|jurnal|emosi(?:nya)?|mellow)\b/i.test(text)) return 'mood';
   if (/\b(cramps?|pain|bleeding|symptoms?|bleed|gejala|kram|nyeri|perdarahan|pendarahan)\b/i.test(text)) return 'symptoms';
   if (/\b(estimat\w*|predict\w*|window|ovulat\w*|fertil\w*|next period|haid berikutnya|perkiraan|estimasi|prediksi|ovulasi|masa subur)\b/i.test(text)) return 'estimate';
   if (/\b(phases? (of|in) (\w+ ){0,4}(cycle|menstruation)|cycle phases?|stages? of (\w+ ){0,4}(cycle|menstruation)|follicular|luteal|fase( fase)? (siklus|haid|menstruasi|folikular|luteal))\b/i.test(text)) return 'phases';
@@ -84,16 +86,23 @@ function summarize(analysis, language) {
   return { asOf, lines };
 }
 
-export async function answerCare({ question, language, includeHistory, readHistory, previousTopic, routeTopic }) {
-  const text = question.normalize('NFKC').replace(/’/g, "'").trim().toLowerCase();
-  const concern = safety(text);
-  if (concern) {
-    const entry = careMessages[concern];
-    return {
-      kind: concern === 'medical' ? 'boundary' : 'urgent',
-      topic: null, provider:'safety', paragraphs:[entry[language]], sources:references(entry.sources), context:null,
-    };
-  }
+function normalizedQuestion(question) {
+  return question.normalize('NFKC').replace(/’/g, "'").trim().toLowerCase();
+}
+
+export function careSafetyReply(question, language) {
+  const concern = safety(normalizedQuestion(question));
+  if (!concern) return null;
+  const entry = careMessages[concern];
+  return {
+    kind: concern === 'medical' ? 'boundary' : 'urgent',
+    topic: null, provider:'safety', paragraphs:[entry[language]], sources:references(entry.sources), context:null,
+  };
+}
+
+export async function answerCare({ question, language, includeHistory, readHistory, previousTopic, routeTopic, safetyReply = careSafetyReply(question, language) }) {
+  if (safetyReply) return safetyReply;
+  const text = normalizedQuestion(question);
   const suggested = localTopic(text, previousTopic);
   const proposed = routeTopic && suggested !== 'history' ? await routeTopic(question) : null;
   const useModel = proposed && proposed !== 'other' && (!suggested || suggested === proposed);
