@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { analyzeHistory } from './cycle-intelligence.mjs';
 import { answerCare, careSafetyReply } from './companion.mjs';
 import { buildReport, reportFileName, reportRangeError } from '../src/report-data.js';
+import { pregnancyChecklist } from '../src/pregnancy-data.js';
 import { createReportCsv, createReportPdf } from './report-export.mjs';
 import { rateLimiter, requestOriginAllowed } from './security.mjs';
 
@@ -14,9 +15,11 @@ const moods = ['Radiant', 'Calm', 'Tender', 'Tired', 'Low'];
 const symptoms = [
   'Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue',
   'Backache', 'Breast Tenderness', 'Nausea', 'Cravings', 'Spotting', 'Digestive Shift', 'Exercise', 'Discharge',
+  'Hot Flashes', 'Night Sweats',
 ];
 const tracking = ['cycle', 'wellness', 'both'];
-const goalModes = ['cycle', 'ttc', 'pregnancy'];
+const goalModes = ['cycle', 'ttc', 'pregnancy', 'perimenopause'];
+const uiLanguages = ['en', 'id'];
 const mucusTypes = ['Dry', 'Sticky', 'Creamy', 'Watery', 'Egg-white'];
 const lhLevels = ['Negative', 'High', 'Peak'];
 const flowLevels = ['Spotting', 'Light', 'Medium', 'Heavy'];
@@ -94,7 +97,7 @@ function reply(response, status, data) {
   response.end(JSON.stringify(data));
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = 8192) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? '')) {
     throw new ClientError(415, 'Send JSON data.');
   }
@@ -102,7 +105,7 @@ async function readJson(request) {
   let length = 0;
   for await (const part of request.iterator({ destroyOnReturn: false })) {
     length += part.length;
-    if (length > 8192) {
+    if (length > maxBytes) {
       request.resume();
       throw new ClientError(413, 'Request is too large.');
     }
@@ -217,16 +220,19 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
 
   function snapshot(user) {
     const share = db.prepare('SELECT created_at AS createdAt FROM partner_shares WHERE user_id=?').get(user.id);
+    const checklist = db.prepare('SELECT item_id FROM pregnancy_checklists WHERE user_id=? ORDER BY completed_at').all(user.id).map(r => r.item_id);
+    const resolvedGoalMode = user.perimenopause_mode ? 'perimenopause' : (user.goal_mode ?? 'cycle');
     const records = {
       user: {
         id: user.id, name: user.name, email: user.email, reduceMotion: Boolean(user.motion), tracking: user.tracking,
-        goalMode: user.goal_mode ?? 'cycle', pregnancyStart: user.pregnancy_start ?? null,
-        reminderTime: user.reminder_time ?? null,
+        goalMode: resolvedGoalMode, pregnancyStart: user.pregnancy_start ?? null,
+        reminderTime: user.reminder_time ?? null, language: user.ui_language ?? 'en',
         consent: Boolean(user.consent_at), onboarded: Boolean(user.onboarding_complete),
         cycleLength: user.cycle_length, periodLength: user.period_length,
         partnerShare: share ? { active: true, createdAt: share.createdAt } : { active: false, createdAt: null },
       },
       ...trackingRecords(user.id),
+      pregnancyChecklist: checklist,
       journal: db.prepare('SELECT note,date FROM journal_logs WHERE user_id=? ORDER BY date DESC,rowid DESC').all(user.id),
     };
     const analysisInput = { ...records, goalMode: records.user.goalMode, pregnancyStart: records.user.pregnancyStart };
@@ -378,7 +384,12 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
     '/api/preferences'(user, body) {
       const name = text(body.name, 'Display name', 1, 60);
       const mode = fromList(body.tracking, tracking, 'tracking preference');
-      const goalMode = body.goalMode === undefined ? (user.goal_mode ?? 'cycle') : fromList(body.goalMode, goalModes, 'goal mode');
+      const goalModeInput = body.goalMode === undefined
+        ? (user.perimenopause_mode ? 'perimenopause' : (user.goal_mode ?? 'cycle'))
+        : fromList(body.goalMode, goalModes, 'goal mode');
+      const perimenopause = Number(goalModeInput === 'perimenopause');
+      const storedGoalMode = goalModeInput === 'perimenopause' ? 'cycle' : goalModeInput;
+      const language = body.language === undefined ? (user.ui_language ?? 'en') : fromList(body.language, uiLanguages, 'interface language');
       const pregnancyStart = body.pregnancyStart === undefined
         ? (user.pregnancy_start ?? null)
         : (body.pregnancyStart === null || body.pregnancyStart === '' ? null : date(body.pregnancyStart));
@@ -394,9 +405,9 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       if (complete) validate(body.consent === true || Boolean(user.consent_at), 'Confirm consent before finishing setup.');
       const start = complete && body.lastPeriod ? date(body.lastPeriod) : null;
       transaction(db, () => {
-        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,goal_mode=?,pregnancy_start=?,reminder_time=?,cycle_length=?,period_length=?,
+        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,goal_mode=?,perimenopause_mode=?,ui_language=?,pregnancy_start=?,reminder_time=?,cycle_length=?,period_length=?,
           consent_at=coalesce(consent_at,?),onboarding_complete=max(onboarding_complete,?) WHERE id=?`)
-          .run(name, Number(body.reduceMotion === true), mode, goalMode, pregnancyStart, reminderTime, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
+          .run(name, Number(body.reduceMotion === true), mode, storedGoalMode, perimenopause, language, pregnancyStart, reminderTime, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
         if (complete && !user.consent_at) consent(user.id, 'granted');
         if (start && !user.onboarding_complete) {
           db.prepare("INSERT INTO cycles(user_id,start_date,end_date,source) VALUES(?,?,?,'start-only') ON CONFLICT(user_id,start_date) DO NOTHING").run(user.id, start, start);
@@ -468,6 +479,40 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       db.prepare('DELETE FROM partner_shares WHERE user_id=?').run(user.id);
       audit('partner-share-revoke', 'success', user.id);
     },
+    '/api/pregnancy/checklist'(user, body) {
+      const itemId = fromList(text(body.itemId, 'Checklist item', 1, 48), pregnancyChecklist.map(i => i.id), 'checklist item');
+      validate(typeof body.completed === 'boolean', 'Specify checklist state.');
+      if (body.completed) {
+        db.prepare('INSERT INTO pregnancy_checklists(user_id,item_id,completed_at) VALUES(?,?,?) ON CONFLICT(user_id,item_id) DO NOTHING')
+          .run(user.id, itemId, new Date(now()).toISOString());
+      } else {
+        db.prepare('DELETE FROM pregnancy_checklists WHERE user_id=? AND item_id=?').run(user.id, itemId);
+      }
+    },
+    '/api/import/health'(user, body) {
+      validate(Array.isArray(body.entries) && body.entries.length > 0 && body.entries.length <= 200, 'Provide 1 to 200 health entries to import.');
+      const today = localDay();
+      const sleepInsert = db.prepare('INSERT INTO sleep_logs VALUES(?,?,?,?) ON CONFLICT(user_id,date) DO UPDATE SET minutes=excluded.minutes,quality=excluded.quality');
+      const bbtInsert = db.prepare('INSERT INTO fertility_logs(user_id,date,bbt,mucus,lh,flow) VALUES(?,?,?,NULL,NULL,NULL) ON CONFLICT(user_id,date) DO UPDATE SET bbt=excluded.bbt');
+      transaction(db, () => {
+        for (const item of body.entries) {
+          validate(item && typeof item === 'object', 'Each entry must be an object.');
+          const day = date(item.date, today);
+          if (item.type === 'sleep') {
+            const minutes = number(item.minutes, 'Sleep duration in minutes', 0, 1440);
+            const quality = fromList(item.quality ?? 'Mixed', ['Restful', 'Mixed', 'Poor'], 'sleep quality');
+            sleepInsert.run(user.id, day, minutes, quality);
+          } else if (item.type === 'bbt') {
+            const value = Number(item.bbt);
+            validate(Number.isFinite(value) && value >= 34 && value <= 42, 'Basal body temperature must be between 34.0 and 42.0 °C.');
+            bbtInsert.run(user.id, day, Math.round(value * 100) / 100);
+          } else {
+            throw new ClientError(400, 'Supported import types are sleep and bbt.');
+          }
+        }
+      });
+      audit('health-import', 'success', user.id);
+    },
   };
 
   async function authenticate(path, request, response, body, previous) {
@@ -526,18 +571,19 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         limit(response, 'partner-view:' + request.socket.remoteAddress, 30);
         const raw = new URL(request.url, 'http://localhost').searchParams.get('token') ?? '';
         validate(/^[A-Za-z0-9_-]{32,64}$/.test(raw), 'Invalid partner share link.');
-        const row = db.prepare(`SELECT u.id, u.name, u.goal_mode, u.pregnancy_start, u.consent_at, p.created_at
+        const row = db.prepare(`SELECT u.id, u.name, u.goal_mode, u.perimenopause_mode, u.pregnancy_start, u.consent_at, p.created_at
           FROM partner_shares p JOIN users u ON p.user_id=u.id WHERE p.token=?`).get(sha(raw));
         if (!row || !row.consent_at) throw new ClientError(404, 'Partner summary is unavailable or has been revoked.');
+        const goalMode = row.perimenopause_mode ? 'perimenopause' : (row.goal_mode ?? 'cycle');
         const records = trackingRecords(row.id);
-        const analysis = analyzeHistory({ cycles: records.cycles, goalMode: row.goal_mode ?? 'cycle', pregnancyStart: row.pregnancy_start ?? null }, localDay());
+        const analysis = analyzeHistory({ cycles: records.cycles, goalMode, pregnancyStart: row.pregnancy_start ?? null }, localDay());
         reply(response, 200, {
           name: row.name,
           sharedAt: row.created_at,
-          goalMode: row.goal_mode ?? 'cycle',
+          goalMode,
           cycleDay: analysis.cycle.estimatedPhase.cycleDay,
           phase: analysis.cycle.estimatedPhase.phase,
-          fertileWindow: (row.goal_mode === 'ttc') ? analysis.cycle.estimatedPhase.fertileWindow : null,
+          fertileWindow: (goalMode === 'ttc') ? analysis.cycle.estimatedPhase.fertileWindow : null,
           nextEstimate: analysis.cycle.next.status === 'estimated' ? { from: analysis.cycle.next.from, to: analysis.cycle.next.to } : null,
           pregnancy: analysis.pregnancy,
           disclaimer: analysis.cycle.estimatedPhase.disclaimer,
@@ -554,7 +600,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       }
       if (request.method !== 'POST') throw new ClientError(405, 'Method not allowed.');
       if (!requestOriginAllowed(request, origin)) throw new ClientError(403, 'Request origin is not allowed.');
-      const body = await readJson(request);
+      const body = await readJson(request, path === '/api/import/health' ? 65536 : 8192);
       if (['/api/register', '/api/login', '/api/recover'].includes(path)) {
         await withPasswordWork(() => authenticate(path, request, response, body, token));
         return;

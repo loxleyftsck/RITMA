@@ -1,4 +1,6 @@
 import { button, empty, escapeHtml, field, heading, icon, link } from './components.js';
+import { languageOf, t } from './i18n.js';
+import { pregnancyChecklist } from './pregnancy-data.js';
 import { buildReport, defaultReportRange, reportSections } from './report-data.js';
 import { articles, categories, findArticles } from './wellness-data.js';
 
@@ -8,7 +10,7 @@ export const primaryNav = [
 ];
 export const routes = new Set([
   'welcome', 'login', 'register', 'recovery', 'onboarding', 'home', 'cycle', 'cycle-details',
-  'mood', 'symptoms', 'sleep', 'fertility', 'insights', 'companion', 'report', 'wellness',
+  'mood', 'symptoms', 'sleep', 'fertility', 'pregnancy', 'insights', 'companion', 'report', 'wellness',
   'profile', 'settings', 'privacy', 'partner',
 ]);
 export const phases = [
@@ -20,12 +22,14 @@ export const phases = [
 export const moods = ['Radiant', 'Calm', 'Tender', 'Tired', 'Low'];
 export const symptoms = [
   'Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue',
-  'Backache', 'Breast Tenderness', 'Nausea', 'Cravings', 'Spotting', 'Digestive Shift', 'Exercise', 'Discharge', 'Other',
+  'Backache', 'Breast Tenderness', 'Nausea', 'Cravings', 'Spotting', 'Digestive Shift', 'Exercise', 'Discharge',
+  'Hot Flashes', 'Night Sweats', 'Other',
 ];
 export const goalModes = [
   ['cycle', 'Cycle tracking'],
   ['ttc', 'Trying to conceive (TTC)'],
   ['pregnancy', 'Track pregnancy'],
+  ['perimenopause', 'Perimenopause'],
 ];
 export const mucusTypes = ['Dry', 'Sticky', 'Creamy', 'Watery', 'Egg-white'];
 export const lhLevels = ['Negative', 'High', 'Peak'];
@@ -82,43 +86,50 @@ function periodEstimate(analysis, detail = false) {
   </div>`;
 }
 
-function phaseLabel(analysis) {
+function phaseLabel(analysis, lang = 'en') {
   if (analysis?.goalMode === 'pregnancy' && analysis?.pregnancy) {
-    return `Week ${analysis.pregnancy.weeks} · Day ${analysis.pregnancy.days} (Trimester ${analysis.pregnancy.trimester})`;
+    return `${t('Week', lang)} ${analysis.pregnancy.weeks} · ${t('Day', lang)} ${analysis.pregnancy.days} (Trimester ${analysis.pregnancy.trimester})`;
   }
-  if (analysis?.cycle.phaseToday === 'recorded-menstrual-day') return 'Menstrual day recorded today';
-  if (analysis?.cycle.phaseToday === 'estimated-menstrual-start') return 'Today falls in the estimated start window';
+  if (analysis?.cycle.phaseToday === 'recorded-menstrual-day') return t('Menstrual day recorded today', lang);
+  if (analysis?.cycle.phaseToday === 'estimated-menstrual-start') return t('Today falls in the estimated start window', lang);
   const est = analysis?.cycle?.estimatedPhase?.phase;
-  if (est === 'follicular') return 'Estimated follicular phase (planning only)';
-  if (est === 'fertile') return 'Estimated fertile planning window';
-  if (est === 'luteal') return 'Estimated luteal phase (planning only)';
-  return 'Current phase undetermined';
+  if (est === 'follicular') return t('Estimated follicular phase (planning only)', lang);
+  if (est === 'fertile') return t('Estimated fertile planning window', lang);
+  if (est === 'luteal') return t('Estimated luteal phase (planning only)', lang);
+  return t('Current phase undetermined', lang);
 }
 
-function dailyInsightCopy(analysis) {
+function dailyInsightCopy(analysis, lang = 'en') {
   if (analysis?.goalMode === 'pregnancy' && analysis?.pregnancy) {
-    return `Pregnancy tracking: Week ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} days (estimated due date ${formatDate(analysis.pregnancy.dueDate)}).`;
+    return lang === 'id'
+      ? `Pelacakan kehamilan: Minggu ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} hari (HPL ${formatDate(analysis.pregnancy.dueDate)}).`
+      : `Pregnancy tracking: Week ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} days (estimated due date ${formatDate(analysis.pregnancy.dueDate)}).`;
+  }
+  if (analysis?.goalMode === 'perimenopause') {
+    return t('Perimenopause: cycle intervals can shift. Logging start dates, flow, sleep, hot flashes, and night sweats builds a clear timeline for your clinician.', lang);
   }
   const phase = analysis?.cycle?.estimatedPhase?.phase;
-  if (phase === 'menstrual') return 'Menstrual phase: prioritize rest, warmth, and hydration; log flow and cramps if helpful.';
-  if (phase === 'follicular') return 'Follicular phase: energy often rises after bleeding ends. Good time to note sleep and activity.';
+  if (phase === 'menstrual') return t('Menstrual phase: prioritize rest, warmth, and hydration; log flow and cramps if helpful.', lang);
+  if (phase === 'follicular') return t('Follicular phase: energy often rises after bleeding ends. Good time to note sleep and activity.', lang);
   if (phase === 'fertile') {
     return analysis?.goalMode === 'ttc'
-      ? 'Estimated fertile window: log BBT, cervical mucus, or LH test strips for clearer personal patterns.'
-      : 'Estimated fertile planning window based on your saved cycle dates (not for contraception).';
+      ? t('Estimated fertile window: log BBT, cervical mucus, or LH test strips for clearer personal patterns.', lang)
+      : t('Estimated fertile planning window based on your saved cycle dates (not for contraception).', lang);
   }
-  if (phase === 'luteal') return 'Luteal phase: watch for energy shifts, bloating, or tender moods and check in daily.';
-  return 'Log your period starts, mood, and sleep to unlock phase-aware daily insights.';
+  if (phase === 'luteal') return t('Luteal phase: watch for energy shifts, bloating, or tender moods and check in daily.', lang);
+  return t('Log your period starts, mood, and sleep to unlock phase-aware daily insights.', lang);
 }
 
-function welcome(image) {
+function welcome(image, state) {
+  const lang = languageOf(state);
   return `<div class="welcome"><div class="welcome-inner">
     <div class="welcome-copy">
       ${image('brand/logo-primary', { className: 'welcome-logo', eager: true })}
-      <div class="welcome-message"><h1 id="page-title" tabindex="-1">Understand your body.<br>Own your rhythm.</h1>
+      <div class="welcome-message"><h1 id="page-title" tabindex="-1">${t('Understand your body.', lang)}<br>${t('Own your rhythm.', lang)}</h1>
       ${image('brand/logo-dark', { className: 'welcome-mobile-logo', eager: true })}
-      <p>A space for cycle awareness, check-ins and everyday care.</p>
-      <div class="actions">${link('onboarding', 'Get started', { style: 'primary', glyph: 'right' })}${link('login', 'Sign in', { style: 'secondary' })}</div></div>
+      <p>${t('A space for cycle awareness, check-ins and everyday care.', lang)}</p>
+      <div class="actions">${link('onboarding', t('Get started', lang), { style: 'primary', glyph: 'right' })}${link('login', t('Sign in', lang), { style: 'secondary' })}</div>
+      <div class="actions" role="group" aria-label="Language"><button type="button" class="action ${lang === 'en' ? 'primary' : 'secondary'}" data-action="set-language" data-language="en">EN</button><button type="button" class="action ${lang === 'id' ? 'primary' : 'secondary'}" data-action="set-language" data-language="id">ID</button></div></div>
     </div>
     <div class="welcome-art">${image('editorial/welcome-portrait', { eager: true })}</div>
   </div></div>`;
@@ -151,20 +162,22 @@ function recovery(image) {
     </form></section></div>`;
 }
 
-function trackingFields(account) {
+function trackingFields(account, lang = 'en') {
   const options = [['cycle','Cycle tracking'], ['wellness','Wellness check-ins'], ['both','Cycle and wellness']];
   const currentGoal = account.goalMode ?? 'cycle';
+  const currentLang = account.language ?? lang ?? 'en';
   return `<div class="form-columns">
-      <label class="field"><span>Tracking preference</span><select name="tracking">${options.map(([value,label]) => `<option value="${value}" ${account.tracking === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-      <label class="field"><span>Life-stage goal</span><select name="goalMode">${goalModes.map(([value,label]) => `<option value="${value}" ${currentGoal === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      <label class="field"><span>${t('Tracking preference', lang)}</span><select name="tracking">${options.map(([value,label]) => `<option value="${value}" ${account.tracking === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      <label class="field"><span>${t('Life-stage goal', lang)}</span><select name="goalMode">${goalModes.map(([value,label]) => `<option value="${value}" ${currentGoal === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    </div>
+    <label class="field"><span>${t('Interface language', lang)}</span><select name="language"><option value="en" ${currentLang !== 'id' ? 'selected' : ''}>English</option><option value="id" ${currentLang === 'id' ? 'selected' : ''}>Bahasa Indonesia</option></select></label>
+    <div class="form-columns">
+      ${field(t('Typical cycle length in days (optional)', lang), 'cycleLength', 'number', `min="1" max="365" value="${account.cycleLength ?? ''}"`)}
+      ${field(t('Typical period length in days (optional)', lang), 'periodLength', 'number', `min="1" max="365" value="${account.periodLength ?? ''}"`)}
     </div>
     <div class="form-columns">
-      ${field('Typical cycle length in days (optional)', 'cycleLength', 'number', `min="1" max="365" value="${account.cycleLength ?? ''}"`)}
-      ${field('Typical period length in days (optional)', 'periodLength', 'number', `min="1" max="365" value="${account.periodLength ?? ''}"`)}
-    </div>
-    <div class="form-columns">
-      ${field('Pregnancy start / LMP (optional)', 'pregnancyStart', 'date', `max="${dateKey(new Date())}" value="${account.pregnancyStart ?? ''}"`)}
-      ${field('Daily check-in reminder (optional)', 'reminderTime', 'time', `value="${account.reminderTime ?? ''}"`)}
+      ${field(t('Pregnancy start / LMP (optional)', lang), 'pregnancyStart', 'date', `max="${dateKey(new Date())}" value="${account.pregnancyStart ?? ''}"`)}
+      ${field(t('Daily check-in reminder (optional)', lang), 'reminderTime', 'time', `value="${account.reminderTime ?? ''}"`)}
     </div>`;
 }
 
@@ -192,22 +205,23 @@ function onboarding(image, state) {
 }
 
 function cycleAtAGlance(image, state, today, paused) {
+  const lang = languageOf(state);
   const latest = state.cycles.find(range => range.start <= today);
   const day = value => Date.parse(value + 'T00:00:00Z') / 86_400_000;
   const elapsed = latest ? day(today) - day(latest.start) + 1 : null;
   const next = state.analysis?.cycle.next;
-  const periodAction = !latest ? 'Log first period' : latest.end === null || latest.end >= today ? 'Edit period' : 'Log period';
+  const periodAction = !latest ? t('Log first period', lang) : latest.end === null || latest.end >= today ? t('Edit period', lang) : t('Log period', lang);
   return `<section class="surface cycle-glance" aria-labelledby="today-cycle">
-    <div class="section-top"><h2 id="today-cycle">Your cycle</h2>${link('cycle', 'Calendar', { glyph:'chevron' })}</div>
+    <div class="section-top"><h2 id="today-cycle">${t('Your cycle', lang)}</h2>${link('cycle', t('Calendar', lang), { glyph:'chevron' })}</div>
     <div class="cycle-dial">
       ${image('editorial/chiffon-orbit', { className:'cycle-orbit', eager:true, decorative:true })}
-      <div>${elapsed ? `<span>Day</span><strong>${elapsed}</strong>` : icon('cycle')}</div>
+      <div>${elapsed ? `<span>${t('Day', lang)}</span><strong>${elapsed}</strong>` : icon('cycle')}</div>
     </div>
-    ${elapsed ? `<p class="cycle-day-note">Since last logged start</p>` : ''}
-    ${paused ? `<p>Tracking is paused.</p><div class="cycle-actions">${link('privacy', 'Manage tracking', { style:'secondary' })}</div>` : `
-      <p>${elapsed ? phaseLabel(state.analysis) : 'Saved period starts appear here.'}</p>
-      ${latest ? `<div class="cycle-estimate"><div><strong>Next period</strong><p>${next?.status === 'estimated' ? `${formatDate(next.from)} – ${formatDate(next.to)}` : (estimateReasons[next?.status] ?? estimateReasons['insufficient-history'])}</p></div>${next?.status === 'estimated' ? '<span>Estimate</span>' : ''}</div>` : ''}
-      <div class="cycle-actions">${button('today-period-dialog', periodAction, { glyph:periodAction === 'Edit period' ? 'calendar' : 'plus' })}</div>`}
+    ${elapsed ? `<p class="cycle-day-note">${t('Since last logged start', lang)}</p>` : ''}
+    ${paused ? `<p>${t('Tracking is paused.', lang)}</p><div class="cycle-actions">${link('privacy', t('Manage tracking', lang), { style:'secondary' })}</div>` : `
+      <p>${elapsed ? phaseLabel(state.analysis, lang) : t('Saved period starts appear here.', lang)}</p>
+      ${latest ? `<div class="cycle-estimate"><div><strong>${t('Next period', lang)}</strong><p>${next?.status === 'estimated' ? `${formatDate(next.from)} – ${formatDate(next.to)}` : (estimateReasons[next?.status] ?? estimateReasons['insufficient-history'])}</p></div>${next?.status === 'estimated' ? `<span>${t('Estimate', lang)}</span>` : ''}</div>` : ''}
+      <div class="cycle-actions">${button('today-period-dialog', periodAction, { glyph:periodAction === t('Edit period', lang) ? 'calendar' : 'plus' })}</div>`}
   </section>`;
 }
 
@@ -273,9 +287,10 @@ export function renderTodayWeek(image, state, today) {
 const cycleQuestion = 'What do cycle phases mean?';
 
 function home(image, state) {
+  const lang = languageOf(state);
   const now = new Date();
   const today = dateKey(now);
-  const displayDay = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(now);
+  const displayDay = new Intl.DateTimeFormat(lang === 'id' ? 'id' : 'en', { weekday: 'long', month: 'long', day: 'numeric' }).format(now);
   const name = state.name ? `, ${escapeHtml(state.name)}` : '';
   const paused = state.account?.consent === false;
   const checkIn = state.moods.find(entry => entry.date === today);
@@ -288,43 +303,49 @@ function home(image, state) {
   const goalMode = state.account?.goalMode ?? 'cycle';
   const fertilityStatus = fertilityEntry
     ? [fertilityEntry.bbt ? `${fertilityEntry.bbt}°C` : '', fertilityEntry.lh ? `LH ${fertilityEntry.lh}` : '', fertilityEntry.mucus ?? '', fertilityEntry.flow ?? ''].filter(Boolean).join(' · ')
-    : 'No entry today';
-  return `<div class="home-heading"><p><time datetime="${today}">${displayDay}</time>${goalMode !== 'cycle' ? ` · <span>${escapeHtml(goalModes.find(([k]) => k === goalMode)?.[1] ?? '')}</span>` : ''}</p>${heading('Welcome' + name + '.')}</div>
+    : t('No entry today', lang);
+  const week = state.analysis?.pregnancy?.weeks ?? null;
+  const completedSet = new Set(state.pregnancyChecklist ?? []);
+  const thisWeekItems = week == null ? pregnancyChecklist : pregnancyChecklist.filter(item => week >= item.fromWeek && week <= item.toWeek);
+  const doneCount = thisWeekItems.filter(item => completedSet.has(item.id)).length;
+  return `<div class="home-heading"><p><time datetime="${today}">${displayDay}</time>${goalMode !== 'cycle' ? ` · <span>${escapeHtml(goalModes.find(([k]) => k === goalMode)?.[1] ?? '')}</span>` : ''}</p>${heading(t('Welcome', lang) + name + '.')}</div>
     <div class="home-grid">
       ${cycleAtAGlance(image, state, today, paused)}
-      <section class="surface check-in"><div class="section-top"><h2>Daily check-in</h2>${link('mood', paused ? 'View mood history' : 'Mood details', { glyph:'chevron' })}</div>
+      <section class="surface check-in"><div class="section-top"><h2>${t('Daily check-in', lang)}</h2>${link('mood', t(paused ? 'View mood history' : 'Mood details', lang), { glyph:'chevron' })}</div>
         <div class="choice-grid">${moodChoices(image, state.mood, paused)}</div>
         <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(checkIn.mood)} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">Energy ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">Stress ${checkIn.stress}/5</span>`}` : ''}</div>
       </section>
       ${renderTodayWeek(image, state, today)}
       ${paused ? '' : `<section class="surface prose today-insight" aria-labelledby="daily-insight-heading">
-        <div class="section-top"><h2 id="daily-insight-heading">Daily insight</h2>${wellbeing?.score != null ? `<span class="estimate-tag">Well-being ${wellbeing.score}/100 · ${wellbeing.label}</span>` : ''}</div>
-        <p>${escapeHtml(dailyInsightCopy(state.analysis))}</p>
+        <div class="section-top"><h2 id="daily-insight-heading">${t('Daily insight', lang)}</h2>${wellbeing?.score != null ? `<span class="estimate-tag">Well-being ${wellbeing.score}/100 · ${wellbeing.label}</span>` : ''}</div>
+        <p>${escapeHtml(dailyInsightCopy(state.analysis, lang))}</p>
+        ${goalMode === 'pregnancy' ? `<p><a class="action secondary" href="#/pregnancy">${t('Pregnancy checklist', lang)} (${doneCount}/${thisWeekItems.length})</a></p>` : ''}
       </section>`}
       <section class="today-logs" aria-label="Daily logs">
-        ${todayLog(image, paused, 'symptoms', 'symptom-dialog', symptomCount ? 'Log another symptom' : 'Log symptom', symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : 'No entries today')}
-        ${todayLog(image, paused, 'sleep', 'sleep-dialog', sleepEntry ? 'Edit sleep' : 'Log sleep', sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : 'No entry today')}
-        ${goalMode === 'pregnancy' ? '' : todayLog(image, paused, 'fertility', 'fertility-dialog', fertilityEntry ? 'Edit body signals' : 'Log body signals', fertilityStatus)}
+        ${todayLog(image, paused, 'symptoms', 'symptom-dialog', t(symptomCount ? 'Log another symptom' : 'Log symptom', lang), symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : t('No entries today', lang), lang)}
+        ${todayLog(image, paused, 'sleep', 'sleep-dialog', t(sleepEntry ? 'Edit sleep' : 'Log sleep', lang), sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : t('No entry today', lang), lang)}
+        ${goalMode === 'pregnancy' ? '' : todayLog(image, paused, 'fertility', 'fertility-dialog', t(fertilityEntry ? 'Edit body signals' : 'Log body signals', lang), fertilityStatus, lang)}
       </section>
-      <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}">${image('care/lumi', { decorative:true })}<div><h2>${paused ? 'AI Care history' : 'Ask Lumi'}</h2><p>${paused ? 'Read your previous conversations.' : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
+      <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}">${image('care/lumi', { decorative:true })}<div><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><p>${paused ? t('Read your previous conversations.', lang) : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
     </div>`;
 }
 
-function todayLog(image, paused, href, action, label, status) {
+function todayLog(image, paused, href, action, label, status, lang = 'en') {
   const art = href === 'fertility' ? icon('cycle') : image('editorial/today-' + href, { className:'today-log-art', decorative:true, eager:true });
-  const pausedLabel = href === 'sleep' ? 'Sleep history' : href === 'fertility' ? 'Body signal history' : 'Symptom history';
+  const pausedLabel = t(href === 'sleep' ? 'Sleep history' : href === 'fertility' ? 'Body signal history' : 'Symptom history', lang);
   const content = `${art}<span><strong>${paused ? pausedLabel : label}</strong><span>${status}</span></span>`;
   const attributes = `class="surface today-log" data-log-kind="${href}"`;
   return paused ? `<a ${attributes} href="#/${href}">${content}</a>` : `<button ${attributes} type="button" data-action="${action}">${content}</button>`;
 }
 
 function cycle(image, state) {
+  const lang = languageOf(state);
   const { year, month } = state.month;
-  const title = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
+  const title = new Intl.DateTimeFormat(lang === 'id' ? 'id' : 'en', { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
   const today = dateKey(new Date());
   const next = state.analysis?.cycle.next;
   const hasEstimate = next?.status === 'estimated';
-  const fertileWindow = state.analysis?.cycle?.estimatedPhase?.fertileWindow;
+  const fertileWindow = state.account?.goalMode === 'perimenopause' ? null : state.analysis?.cycle?.estimatedPhase?.fertileWindow;
   const cells = monthDays(year, month).map(day => {
     if (day === null) return '<span aria-hidden="true"></span>';
     const date = dateKey(new Date(year, month, day));
@@ -335,17 +356,17 @@ function cycle(image, state) {
     const annotation = logged ? ', period logged' : predicted ? ', estimated period start window' : fertile ? ', estimated fertile planning window' : '';
     return `<button type="button" data-date="${date}" aria-label="${day} ${title}${annotation}" aria-pressed="${state.selectedDate === date}" ${date === today ? 'aria-current="date"' : ''} class="${kind}">${day}${logged ? '<span></span>' : ''}</button>`;
   }).join('');
-  return `${heading('Cycle tracker', 'Review your history and log period days.')}
+  return `${heading(t('Cycle tracker', lang), t('Review your history and log period days.', lang))}
     <div class="content-grid"><section class="surface calendar">
       <div class="calendar-title"><button class="icon-button" data-action="month-back" aria-label="Previous month">${icon('chevronBack')}</button><h2>${title}</h2><button class="icon-button" data-action="month-next" aria-label="Next month">${icon('chevron')}</button></div>
       <div class="calendar-grid" role="group" aria-label="${title}"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>${cells}</div>
-      <div class="calendar-key"><span><i class="today" aria-hidden="true"></i> Today</span><span><i class="logged" aria-hidden="true"></i> Logged period</span>${hasEstimate ? '<span><i class="predicted" aria-hidden="true"></i> Estimated start window</span>' : ''}${fertileWindow ? '<span><i class="fertile" aria-hidden="true"></i> Estimated fertile window</span>' : ''}</div>
+      <div class="calendar-key"><span><i class="today" aria-hidden="true"></i> ${t('Today', lang)}</span><span><i class="logged" aria-hidden="true"></i> ${t('Logged period', lang)}</span>${hasEstimate ? `<span><i class="predicted" aria-hidden="true"></i> ${t('Estimated start window', lang)}</span>` : ''}${fertileWindow ? `<span><i class="fertile" aria-hidden="true"></i> ${t('Estimated fertile window', lang)}</span>` : ''}</div>
       ${state.selectedDate ? `<div class="calendar-selection"><p>Selected date <strong>${state.selectedDate}</strong></p>${state.selectedDate <= today ? button('period-dialog', 'Open date log', { style: 'secondary' }) : ''}</div>` : ''}
-      <div class="actions">${button('period-dialog', 'Log period', { glyph: 'calendar' })}${link('fertility', 'Body signals & BBT', { style: 'secondary' })}</div>
+      <div class="actions">${button('period-dialog', t('Log period', lang), { glyph: 'calendar' })}${link('fertility', t('Body signals & BBT', lang), { style: 'secondary' })}</div>
     </section>
-    <div class="stack"><section class="surface prose cycle-summary">${periodEstimate(state.analysis, true)}<p class="phase-today">${phaseLabel(state.analysis)}</p></section>
-    <section class="surface phase-list"><h2>Learn about cycle phases</h2>${phases.map(([slug, name]) => `<a href="#/cycle-details?phase=${slug}">${image('cycle/' + slug, { decorative: true })}<span>${name}</span>${icon('right')}</a>`).join('')}</section></div></div>
-    ${state.cycles.length ? `<section class="surface history"><h2>Period history</h2><ul class="entry-list">${state.cycles.map(range => `<li class="period-row"><span><strong>${range.start}</strong> <span>${range.end === null ? 'End date open' : !completeRange(range) ? 'Start recorded' : range.end === range.start ? 'One day' : 'to ' + range.end}</span></span><button type="button" class="action secondary" data-period-start="${range.start}">Edit period</button></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-period-history', 'No periods logged', 'The periods you log appear here.')}`;
+    <div class="stack"><section class="surface prose cycle-summary">${periodEstimate(state.analysis, true)}<p class="phase-today">${phaseLabel(state.analysis, lang)}</p></section>
+    <section class="surface phase-list"><h2>${t('Learn about cycle phases', lang)}</h2>${phases.map(([slug, name]) => `<a href="#/cycle-details?phase=${slug}">${image('cycle/' + slug, { decorative: true })}<span>${name}</span>${icon('right')}</a>`).join('')}</section></div></div>
+    ${state.cycles.length ? `<section class="surface history"><h2>${t('Period history', lang)}</h2><ul class="entry-list">${state.cycles.map(range => `<li class="period-row"><span><strong>${range.start}</strong> <span>${range.end === null ? 'End date open' : !completeRange(range) ? 'Start recorded' : range.end === range.start ? 'One day' : 'to ' + range.end}</span></span><button type="button" class="action secondary" data-period-start="${range.start}">${t('Edit period', lang)}</button></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-period-history', 'No periods logged', 'The periods you log appear here.')}`;
 }
 
 function cycleDetail(image, query) {
@@ -393,13 +414,101 @@ function sleep(image, state) {
     <section class="surface detail-image">${image('wellness/sleep-recovery', { decorative: true })}</section></div>`;
 }
 
+export function bbtChart(entries = [], fertileWindow = null, today = dateKey(new Date()), lang = 'en') {
+  const dayNum = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(value + 'T00:00:00Z') / 86_400_000 : null;
+  const endDay = dayNum(today);
+  const startDay = endDay - 29;
+  const points = (entries ?? [])
+    .filter(e => typeof e?.bbt === 'number' && Number.isFinite(e.bbt))
+    .map(e => ({ date: e.date, day: dayNum(e.date), bbt: e.bbt }))
+    .filter(e => e.day !== null && e.day >= startDay && e.day <= endDay)
+    .sort((a, b) => a.day - b.day);
+  if (points.length < 2) {
+    return `<p class="bbt-empty">${t('Log at least two BBT readings to see your curve.', lang)}</p>`;
+  }
+  const temps = points.map(p => p.bbt);
+  const minT = Math.min(...temps);
+  const maxT = Math.max(...temps);
+  const yMin = minT - 0.2;
+  const yMax = maxT + 0.2;
+  const mean = temps.reduce((s, v) => s + v, 0) / temps.length;
+  const padL = 36, padR = 12, padT = 14, padB = 24, w = 320, h = 160;
+  const plotW = w - padL - padR, plotH = h - padT - padB;
+  const xAt = day => padL + ((day - startDay) / 29) * plotW;
+  const yAt = temp => padT + (1 - (temp - yMin) / (yMax - yMin)) * plotH;
+
+  let fertileRect = '';
+  if (fertileWindow?.from && fertileWindow?.to) {
+    const fStart = Math.max(startDay, dayNum(fertileWindow.from) ?? startDay);
+    const fEnd = Math.min(endDay, dayNum(fertileWindow.to) ?? endDay);
+    if (fEnd >= fStart) {
+      const rx = xAt(fStart);
+      const rw = Math.max(6, xAt(fEnd) - rx);
+      fertileRect = `<rect class="bbt-fertile" x="${rx.toFixed(1)}" y="${padT}" width="${rw.toFixed(1)}" height="${plotH}"></rect>`;
+    }
+  }
+  const avgY = yAt(mean).toFixed(1);
+  const poly = points.map(p => `${xAt(p.day).toFixed(1)},${yAt(p.bbt).toFixed(1)}`).join(' ');
+  const circles = points.map(p => `<circle class="bbt-point" cx="${xAt(p.day).toFixed(1)}" cy="${yAt(p.bbt).toFixed(1)}" r="3.5"><title>${p.date}: ${p.bbt.toFixed(2)} °C</title></circle>`).join('');
+  const aria = `Basal body temperature, ${points.length} readings from ${points[0].date} to ${points.at(-1).date}, range ${minT.toFixed(2)}–${maxT.toFixed(2)} °C`;
+  return `<figure class="bbt-chart">
+    <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeHtml(aria)}">
+      ${fertileRect}
+      <line class="bbt-average" x1="${padL}" y1="${avgY}" x2="${w - padR}" y2="${avgY}"></line>
+      <polyline class="bbt-line" points="${poly}"></polyline>
+      ${circles}
+      <text class="bbt-axis" x="4" y="${padT + 8}">${yMax.toFixed(1)}°</text>
+      <text class="bbt-axis" x="4" y="${padT + plotH}">${yMin.toFixed(1)}°</text>
+      <text class="bbt-axis" x="${padL}" y="${h - 5}">${points[0].date.slice(5)}</text>
+      <text class="bbt-axis" x="${w - padR}" y="${h - 5}" text-anchor="end">${points.at(-1).date.slice(5)}</text>
+    </svg>
+    <figcaption class="bbt-legend"><span><i class="bbt-legend-avg" aria-hidden="true"></i> ${t('30-day average', lang)} (${mean.toFixed(2)} °C)</span>${fertileRect ? `<span><i class="bbt-legend-fertile" aria-hidden="true"></i> ${t('Estimated fertile window', lang)}</span>` : ''}</figcaption>
+  </figure>`;
+}
+
 function fertilityScreen(image, state) {
+  const lang = languageOf(state);
   const entries = state.fertility ?? [];
   const paused = state.account?.consent === false;
-  return `${heading('Body signals & fertility', 'Log basal body temperature (BBT), cervical mucus, LH tests, and flow.', paused ? '' : button('fertility-dialog', 'Log body signals', { glyph: 'plus' }))}
-    <div class="content-grid"><section class="surface prose"><h2>Recent body signal logs</h2>
+  const fertileWindow = state.account?.goalMode === 'perimenopause' ? null : state.analysis?.cycle?.estimatedPhase?.fertileWindow;
+  return `${heading(t('Body signals & fertility', lang), t('Log basal body temperature (BBT), cervical mucus, LH tests, and flow.', lang), paused ? '' : button('fertility-dialog', t('Log body signals', lang), { glyph: 'plus' }))}
+    <section class="surface prose"><h2>${t('Basal body temperature (30-day curve)', lang)}</h2>${bbtChart(entries, fertileWindow, dateKey(new Date()), lang)}</section>
+    <div class="content-grid"><section class="surface prose"><h2>${t('Recent body signal logs', lang)}</h2>
     ${entries.length ? `<ul class="entry-list">${entries.map(e => `<li><strong>${e.date}</strong> <span>${[e.bbt != null ? `${e.bbt}°C` : '', e.mucus ?? '', e.lh ? `LH: ${e.lh}` : '', e.flow ? `Flow: ${e.flow}` : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p>No body signal entries yet. Log BBT, cervical mucus, LH test strips, or flow intensity.</p>'}</section>
     <section class="surface detail-image">${image('cycle/ovulatory', { decorative: true })}</section></div>`;
+}
+
+function pregnancyScreen(image, state) {
+  const lang = languageOf(state);
+  const preg = state.analysis?.pregnancy;
+  const paused = state.account?.consent === false;
+  const completed = new Set(state.pregnancyChecklist ?? []);
+  const week = preg?.weeks ?? null;
+  const groupFor = item => {
+    if (week == null) return 'upcoming';
+    if (week >= item.fromWeek && week <= item.toWeek) return 'this-week';
+    return week < item.fromWeek ? 'upcoming' : 'earlier';
+  };
+  const groups = [
+    ['this-week', t('This week', lang)],
+    ['upcoming', t('Coming up', lang)],
+    ['earlier', t('Earlier', lang)],
+  ];
+  const renderItems = items => items.map(item => {
+    const label = lang === 'id' ? item.titleId : item.title;
+    const checked = completed.has(item.id) ? 'checked' : '';
+    return `<li><label class="setting"><input type="checkbox" data-checklist-item="${item.id}" ${checked}${paused ? ' disabled' : ''}><span>${escapeHtml(label)} <small>(W${item.fromWeek}–${item.toWeek})</small></span></label> <a class="care-note" href="${escapeHtml(item.source[1])}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.source[0])}</a></li>`;
+  }).join('');
+  return `${link('home', t('Home', lang), { glyph: 'left' })}${heading(t('Pregnancy checklist', lang), preg ? `${t('Week', lang)} ${preg.weeks} + ${preg.days} · Trimester ${preg.trimester} · ${formatDate(preg.dueDate)}` : 'Set your Pregnancy start / LMP in Settings to align weekly items.')}
+    <div class="content-grid"><section class="surface prose">
+      ${preg ? '' : `<p>${link('settings', t('Settings', lang), { style: 'secondary', glyph: 'right' })}</p>`}
+      ${groups.map(([key, label]) => {
+        const items = pregnancyChecklist.filter(item => groupFor(item) === key);
+        return items.length ? `<h2>${label}</h2><ul class="entry-list">${renderItems(items)}</ul>` : '';
+      }).join('')}
+      <p class="analysis-note">General educational checklist only. Follow your obstetric clinician’s visit and screening schedule.</p>
+    </section>
+    <section class="surface detail-image">${image('editorial/floral-study', { decorative: true })}</section></div>`;
 }
 
 function partnerScreen(state, query) {
@@ -583,8 +692,9 @@ export function renderInsightsContent(image, state) {
 }
 
 function insights(image, state) {
+  const lang = languageOf(state);
   const { analysis } = state;
-  const title = heading('Insights','Patterns from your own records.');
+  const title = heading(t('Insights', lang), t('Patterns from your own records.', lang));
   if (state.account?.consent === false || !analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count || analysis.fertility?.count)) {
     return title + empty(image,'empty-states/no-insights','No personal insights yet','Log a period or a wellness check-in to see your real history here.',link('cycle','Open cycle tracker',{ style:'secondary', glyph:'right' }));
   }
@@ -718,26 +828,60 @@ function library(image, query) {
 }
 
 function profile(state) {
+  const lang = languageOf(state);
   const name = state.name || 'Local account';
   const initials = name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase();
   const links = [
-    ['settings', 'Settings', 'settings'], ['privacy', 'Privacy &amp; data', 'shield'],
-    ['fertility', 'Body signals &amp; BBT', 'cycle'], ['partner', 'Partner share', 'heart'],
-    ['report', 'Health report', 'download'], ['wellness', 'Wellness library', 'book'], ['sleep', 'Sleep tracker', 'moon'],
+    ['settings', t('Settings', lang), 'settings'], ['privacy', t('Privacy & data', lang), 'shield'],
+    ['fertility', t('Body signals & BBT', lang), 'cycle'], ['pregnancy', t('Pregnancy checklist', lang), 'heart'],
+    ['partner', t('Partner share', lang), 'heart'],
+    ['report', t('Health report', lang), 'download'], ['wellness', t('Wellness library', lang), 'book'], ['sleep', t('Sleep tracker', lang), 'moon'],
   ];
-  return `${heading('Profile')}
+  return `${heading(t('Profile', lang))}
     <div class="profile-layout"><section class="profile-identity">
       <div class="profile-avatar" aria-hidden="true">${escapeHtml(initials)}</div>
       <h2>${escapeHtml(name)}</h2><p>${escapeHtml(state.account?.email ?? '')}</p>
     </section><nav class="surface profile-links" aria-label="Account settings">
-      ${links.map(([href, label, glyph]) => `<a href="#/${href}"><span>${icon(glyph)}</span>${label}${icon('chevron')}</a>`).join('')}
-    </nav>${button('logout', 'Sign out', { style: 'secondary' })}</div>`;
+      ${links.map(([href, label, glyph]) => `<a href="#/${href}"><span>${icon(glyph)}</span>${escapeHtml(label)}${icon('chevron')}</a>`).join('')}
+    </nav>${button('logout', t('Sign out', lang), { style: 'secondary' })}</div>`;
 }
 
 function settings(state) {
-  return `${link('profile', 'Back to profile', { glyph: 'left' })}${heading('Settings', 'Adjust your tracking and interface preferences.')}
-    <form class="surface prose form-stack" data-form="settings"><label class="field"><span>Display name</span><input name="name" maxlength="60" value="${escapeHtml(state.name)}" required></label>${trackingFields(state.account ?? {})}<label class="setting"><input type="checkbox" name="motion" ${state.reduceMotion ? 'checked' : ''}> Reduce interface motion</label><button class="action primary" type="submit">Apply preferences</button></form>
-    ${link('privacy', 'Privacy &amp; data', { glyph:'right' })}`;
+  const lang = languageOf(state);
+  const account = state.account ?? {};
+  const paused = account.consent === false;
+  const perm = state.notificationPermission ?? 'default';
+  const preview = state.importPreview;
+  const sleepCount = preview?.entries?.filter(e => e.type === 'sleep').length ?? 0;
+  const bbtCount = preview?.entries?.filter(e => e.type === 'bbt').length ?? 0;
+  return `${link('profile', t('Back to profile', lang), { glyph: 'left' })}${heading(t('Settings', lang), t('Adjust your tracking and interface preferences.', lang))}
+    <form class="surface prose form-stack" data-form="settings"><label class="field"><span>${t('Display name', lang)}</span><input name="name" maxlength="60" value="${escapeHtml(state.name)}" required></label>${trackingFields(account, lang)}<label class="setting"><input type="checkbox" name="motion" ${state.reduceMotion ? 'checked' : ''}> ${t('Reduce interface motion', lang)}</label><button class="action primary" type="submit">${t('Apply preferences', lang)}</button></form>
+    <section class="surface prose"><h2>${t('Daily reminder', lang)}</h2>
+      <p>${account.reminderTime ? `Scheduled local check-in time: ${escapeHtml(account.reminderTime)}.` : 'Set a reminder time above to enable daily check-in notifications while LUNARA is open.'}</p>
+      ${perm === 'granted' ? `<p class="analysis-note">${t('Notifications enabled', lang)}</p>`
+        : perm === 'denied' ? '<p class="analysis-note">Browser notifications are blocked for this site. Update browser site permissions to allow them.</p>'
+        : perm === 'unsupported' ? '<p class="analysis-note">Browser notifications are unavailable in this environment.</p>'
+        : button('reminder-permission', t('Enable reminder notifications', lang), { style: 'secondary' })}
+    </section>
+    <section class="surface prose"><h2>${t('Import health data', lang)}</h2>
+      ${paused ? '<p class="analysis-note">Resume tracking consent in Privacy &amp; data before importing health entries.</p>' : `
+        <p>Import sleep duration (minutes) and BBT (°C) from CSV or JSON. Up to 200 entries per import.</p>
+        <p class="care-note">CSV format: <code>date,type,value,quality</code> (example: <code>2026-11-28,sleep,450,Restful</code> or <code>2026-11-28,bbt,36.55</code>).</p>
+        <form class="form-stack" data-form="healthImport">
+          <label class="field"><span>Choose CSV or JSON file (optional)</span><input type="file" name="file" accept=".csv,.json,text/csv,application/json"></label>
+          <label class="field"><span>Or paste CSV / JSON</span><textarea name="text" rows="4" placeholder="date,type,value,quality&#10;2026-11-28,bbt,36.55&#10;2026-11-28,sleep,450,Restful"></textarea></label>
+          <button class="action secondary" type="submit">${t('Preview import', lang)}</button>
+        </form>
+        ${preview ? `<div class="import-preview">
+          <h3>Import preview</h3>
+          <p>Valid entries: ${preview.entries.length} (Sleep: ${sleepCount}, BBT: ${bbtCount})</p>
+          ${preview.errors.length ? `<ul class="entry-list">${preview.errors.slice(0, 10).map(err => `<li>${escapeHtml(err)}</li>`).join('')}</ul>` : ''}
+          ${preview.entries.length ? `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Type</th><th>Value</th><th>Quality</th></tr></thead><tbody>${preview.entries.slice(0, 10).map(e => `<tr><td>${e.date}</td><td>${e.type}</td><td>${e.type === 'sleep' ? `${e.minutes} min` : `${e.bbt} °C`}</td><td>${e.quality ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+          <div class="actions"><button type="button" class="action primary" data-action="confirm-import" ${preview.entries.length ? '' : 'disabled'}>Import ${preview.entries.length} entries</button>${button('cancel-import', t('Cancel', lang), { style: 'secondary' })}</div>
+        </div>` : ''}
+      `}
+    </section>
+    ${link('privacy', t('Privacy & data', lang), { glyph:'right' })}`;
 }
 
 function privacy(state) {
@@ -764,10 +908,10 @@ function privacy(state) {
 
 export function renderScreen(route, image, state) {
   const screens = {
-    welcome: () => welcome(image), login: () => auth(image, false), register: () => auth(image, true), recovery: () => recovery(image),
+    welcome: () => welcome(image, state), login: () => auth(image, false), register: () => auth(image, true), recovery: () => recovery(image),
     onboarding: () => onboarding(image, state), home: () => home(image, state),
     cycle: () => cycle(image, state), 'cycle-details': () => cycleDetail(image, route.query),
-    mood: () => mood(image, state), symptoms: () => symptomScreen(image, state), sleep: () => sleep(image, state), fertility: () => fertilityScreen(image, state), insights: () => insights(image, state),
+    mood: () => mood(image, state), symptoms: () => symptomScreen(image, state), sleep: () => sleep(image, state), fertility: () => fertilityScreen(image, state), pregnancy: () => pregnancyScreen(image, state), insights: () => insights(image, state),
     companion: () => companion(image, state, route.query), report: () => report(image, state), wellness: () => library(image, route.query),
     profile: () => profile(state), settings: () => settings(state), privacy: () => privacy(state), partner: () => partnerScreen(state, route.query),
   };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
 import { createImage } from '../src/components.js';
-import { dateKey, monthDays, renderScreen, routeFromHash, routes } from '../src/screens.js';
+import { bbtChart, dateKey, monthDays, renderScreen, routeFromHash, routes } from '../src/screens.js';
 import { appServer } from '../server.mjs';
 import { analyzeHistory } from '../backend/cycle-intelligence.mjs';
 
@@ -14,8 +14,8 @@ const preview = {
   selectedDate: '', month: { year: 2024, month: 1 }, companionTopic: -1, reduceMotion: false,
 };
 
-test('all 20 routes render a page heading and resolve every artwork reference', async () => {
-  assert.equal(routes.size, 20);
+test('all 21 routes render a page heading and resolve every artwork reference', async () => {
+  assert.equal(routes.size, 21);
   for (const route of routes) {
     const markup = renderScreen(routeFromHash('#/' + route), image, preview);
     assert.match(markup, /<h1 id="page-title"/, route);
@@ -300,4 +300,39 @@ test('Today quick symptom form requires an explicit symptom and severity with ed
   assert.match(quick, /<details data-symptom-timing>[\s\S]*name="date"[^>]*value="2026-11-29"[\s\S]*name="time"[^>]*value="09:15"/);
   assert.match(quick, /data-custom-symptom hidden[\s\S]*name="custom"[^>]*disabled/);
   assert.match(symptomForm({today:'2026-11-29',time:'09:15'}), /<select name="name"/);
+});
+
+test('Phase 13 renders BBT curve chart, Indonesian UI, pregnancy checklist, and settings controls', () => {
+  const emptyCurve = bbtChart([{ date: '2026-11-29', bbt: 36.45 }], null, '2026-12-01', 'en');
+  assert.match(emptyCurve, /Log at least two BBT readings/);
+
+  const curve = bbtChart([
+    { date: '2026-11-28', bbt: 36.4 },
+    { date: '2026-11-29', bbt: 36.55 },
+    { date: '2026-11-30', bbt: 36.7 },
+  ], { from: '2026-11-28', to: '2026-11-30' }, '2026-12-01', 'en');
+  assert.match(curve, /<svg /);
+  assert.match(curve, /<polyline /);
+  assert.equal([...curve.matchAll(/class="bbt-point"/g)].length, 3);
+
+  const idHome = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    account: { consent: true, language: 'id', goalMode: 'perimenopause' },
+    analysis: { goalMode: 'perimenopause', cycle: { phaseToday: 'undetermined', estimatedPhase: { phase: 'undetermined' }, next: { status: 'insufficient-history' } }, wellness: {} },
+  });
+  assert.match(idHome, /Selamat datang/);
+  assert.match(idHome, /Check-in harian/);
+  assert.match(idHome, /Perimenopause: jarak antar-siklus/);
+
+  const preg = renderScreen(routeFromHash('#/pregnancy'), image, {
+    ...preview,
+    account: { consent: true, goalMode: 'pregnancy' },
+    pregnancyChecklist: ['folic-acid'],
+    analysis: { goalMode: 'pregnancy', pregnancy: { weeks: 10, days: 2, trimester: 1, dueDate: '2027-06-28' }, cycle: { next: {} }, wellness: {} },
+  });
+  assert.match(preg, /data-checklist-item="folic-acid" checked/);
+
+  const settingsMarkup = renderScreen(routeFromHash('#/settings'), image, preview);
+  assert.match(settingsMarkup, /<select name="language"/);
+  assert.match(settingsMarkup, /data-form="healthImport"/);
 });

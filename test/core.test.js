@@ -167,6 +167,57 @@ test('fertility logging, goal modes, and revocable partner share enforce consent
   }
 });
 
+test('perimenopause, pregnancy checklist, UI language, and health import respect validation, consent, and isolation', async () => {
+  const server = await listen(':memory:');
+  try {
+    const owner = await server.call('register', { body: registration });
+    const post = (path, body) => server.call(path, { session: owner, body });
+
+    const peri = await post('preferences', { ...setup, goalMode: 'perimenopause', language: 'id' });
+    assert.equal(peri.status, 200);
+    assert.equal(peri.json.user.goalMode, 'perimenopause');
+    assert.equal(peri.json.user.language, 'id');
+
+    assert.equal((await post('preferences', { ...setup, language: 'fr' })).status, 400);
+
+    const preg = await post('preferences', { ...setup, goalMode: 'pregnancy', pregnancyStart: day, language: 'en' });
+    assert.equal(preg.status, 200);
+    assert.equal(preg.json.user.goalMode, 'pregnancy');
+    assert.equal(preg.json.user.pregnancyStart, day);
+
+    const checked = await post('pregnancy/checklist', { itemId: 'folic-acid', completed: true });
+    assert.equal(checked.status, 200);
+    assert.deepEqual(checked.json.pregnancyChecklist, ['folic-acid']);
+
+    const unchecked = await post('pregnancy/checklist', { itemId: 'folic-acid', completed: false });
+    assert.equal(unchecked.status, 200);
+    assert.deepEqual(unchecked.json.pregnancyChecklist, []);
+    assert.equal((await post('pregnancy/checklist', { itemId: 'unknown-item', completed: true })).status, 400);
+
+    const imported = await post('import/health', {
+      entries: [
+        { type: 'sleep', date: day, minutes: 420, quality: 'Restful' },
+        { type: 'bbt', date: day, bbt: 36.6 },
+      ],
+    });
+    assert.equal(imported.status, 200);
+    assert.equal(imported.json.sleep[0].minutes, 420);
+    assert.equal(imported.json.fertility[0].bbt, 36.6);
+    assert.equal((await post('import/health', { entries: [{ type: 'steps', date: day, value: 5000 }] })).status, 400);
+
+    const peer = await server.call('register', { body: { ...registration, email: 'peer-p13@example.test' } });
+    const peerSession = await server.call('session', { session: peer });
+    assert.deepEqual(peerSession.json.pregnancyChecklist, []);
+    assert.deepEqual(peerSession.json.sleep, []);
+    assert.deepEqual(peerSession.json.fertility, []);
+
+    await post('privacy/consent', { granted: false });
+    assert.equal((await post('import/health', { entries: [{ type: 'bbt', date: day, bbt: 36.5 }] })).status, 403);
+  } finally {
+    await server.close();
+  }
+});
+
 test('sessions expire after idle and absolute limits and sign-in limits return Retry-After', async () => {
   let current = Date.now();
   const server = await listen(':memory:', null, () => current);

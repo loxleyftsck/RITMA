@@ -80,3 +80,12 @@ Product references [Flo cycle history](https://help.flo.health/hc/en-us/articles
 - [x] Upgrade AI Care (Lumi) with phase- and goal-aware follow-up suggestions and expand the sourced Wellness Library beyond 9 articles (covering TTC, ovulation signals, PMS, and perimenopause).
 - [x] Add a read-only Partner Share summary view/export (opt-in, consent-gated, revocable token) and PWA manifest + service worker + local reminder scheduling so LUNARA works like a mobile app.
 - [x] Run `npm test`, verify all routes/assets and browser QA with synthetic accounts on a separate `LUNARA_DB` and `PORT`, and record results in `docs/QA_REPORT.md`.
+
+## Phase 13 (BBT chart, localization, pregnancy & reminders)
+
+- [x] Add an interactive SVG **BBT curve chart** on `#/fertility` showing daily basal body temperature points, 30-day trend, and ovulation/fertile window overlay when available.
+- [x] Add **Perimenopause** as a fourth `goal_mode` (`cycle | ttc | pregnancy | perimenopause`) via numbered SQLite migration `PRAGMA user_version=6` in `backend/db.mjs`, plus **weekly pregnancy milestone checklists** (persisted per account) and perimenopause-adapted insights.
+- [x] Add **UI localization (EN / ID)** toggle in Settings & Welcome/Header (`src/i18n.js` + `src/screens.js`) covering navigation, Home, Cycle, Fertility, Insights, and Settings in Bahasa Indonesia & English.
+- [x] Wire up **active local reminder notifications** using `users.reminder_time`, Notification API permission opt-in in Settings, and scheduled reminder checks while the app/PWA is active.
+- [x] Add **Wearable / Health CSV & JSON import** (opt-in, consent-gated, preview-before-save) for sleep duration and BBT entries on `#/settings` or `#/privacy`.
+- [x] Add unit, integration, and screen tests for Phase 13 features, run `npm test`, verify in browser QA with synthetic accounts on a separate `LUNARA_DB` and `PORT`, and record results in `docs/QA_REPORT.md`.

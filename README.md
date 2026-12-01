@@ -34,6 +34,10 @@ Health Report previews a selected range and offers local PDF and UTF-8 CSV downl
 
 Privacy & data allows account JSON export, consent withdrawal and account deletion. The server adds encrypted storage, session and rate limits, scoped audit events and an HTTPS configuration. See [data protection and backup operations](docs/DATA_PROTECTION.md).
 
+## Phase 13
+
+Adds a 30-day basal body temperature (BBT) curve chart on Fertility, English and Bahasa Indonesia UI localization, Perimenopause mode, weekly pregnancy milestone checklists, active local browser reminder notifications, and preview-before-save CSV/JSON import for sleep and BBT logs.
+
 ## Production readiness
 
 - [Production runbook](docs/PRODUCTION_RUNBOOK.md) covers configuration, install, HTTPS smoke, monitoring and rollback.

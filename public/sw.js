@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lunara-shell-v1';
+const CACHE_NAME = 'lunara-shell-v2';
 const SHELL_ASSETS = ['/', '/manifest.json', '/src/styles.css', '/src/app.js', '/assets/brand/logo-mark.svg'];
 
 self.addEventListener('install', event => {
@@ -16,5 +16,17 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname === '/healthz') return;
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request)),
+  );
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
+      }
+      return self.clients.openWindow('/#/home');
+    }),
   );
 });

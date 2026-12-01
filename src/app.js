@@ -1,4 +1,7 @@
 import { button, createImage, escapeHtml, field, icon } from './components.js';
+import { parseHealthImport } from './health-import.js';
+import { languageOf, t } from './i18n.js';
+import { reminderDue } from './reminders.js';
 import { careDraft, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 
@@ -6,7 +9,7 @@ const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
 const entryRoutes = new Set(['welcome', 'login', 'register', 'recovery', 'onboarding']);
-const relatives = { 'cycle-details': 'cycle', fertility: 'cycle', mood: 'home', symptoms: 'home', sleep: 'home', report: 'profile', settings: 'profile', privacy:'profile', partner:'profile' };
+const relatives = { 'cycle-details': 'cycle', fertility: 'cycle', pregnancy: 'home', mood: 'home', symptoms: 'home', sleep: 'home', report: 'profile', settings: 'profile', privacy:'profile', partner:'profile' };
 let state = initialState();
 let image;
 let toastTimer;
@@ -14,12 +17,17 @@ let pendingWrite = false;
 const activeMotion = new WeakMap();
 let mascotPlayback = 0;
 
+function savedLanguage() {
+  try { return localStorage.getItem('lunara-language') === 'id' ? 'id' : 'en'; } catch { return 'en'; }
+}
+
 function initialState() {
   const now = new Date();
   return {
-    step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], fertility: [], analysis: null, selectedDate: '',
+    step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], fertility: [], pregnancyChecklist: [], analysis: null, selectedDate: '',
     month: { year: now.getFullYear(), month: now.getMonth() }, care: { status:'idle', language:'en' },
     report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
+    language: savedLanguage(), notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, importPreview: null,
   };
 }
 
@@ -65,14 +73,16 @@ function reveal(element, { x = 0, y = 0, duration = 190 } = {}) {
   ], duration);
 }
 
-function navigation(items, active) {
+function navigation(items, active, lang = 'en') {
   return items.map(([href, label, glyph]) =>
-    `<a href="#/${href}" ${href === active ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></a>`
+    `<a href="#/${href}" ${href === active ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${escapeHtml(t(label, lang))}</span></a>`
   ).join('');
 }
 
 function render(focusPage = false) {
   if (!image) return;
+  const lang = languageOf(state);
+  document.documentElement.lang = lang;
   const route = routeFromHash(location.hash);
   const partnerToken = route.name === 'partner' ? route.query.get('token') : null;
   if (!state.account && !entryRoutes.has(route.name) && !partnerToken) {
@@ -97,12 +107,12 @@ function render(focusPage = false) {
   } else {
     app.innerHTML = `<div class="app-layout"><aside class="rail">
       <a href="#/home" class="rail-logo">${image('brand/logo-primary', { eager: true })}</a>
-      <nav class="desktop-nav" aria-label="Main">${navigation(primaryNav, active)}</nav>
-      <nav class="desktop-nav supporting" aria-label="Library and records">${navigation([['wellness','Wellness library','book'],['report','Health report','note']], route.name)}</nav>
+      <nav class="desktop-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav>
+      <nav class="desktop-nav supporting" aria-label="Library and records">${navigation([['wellness','Wellness library','book'],['report','Health report','note']], route.name, lang)}</nav>
     </aside><div class="shell">
-      <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions"><a href="#/wellness" class="icon-button" aria-label="Wellness library">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="Settings">${icon('settings')}</a></div></header>
+      <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions"><button type="button" class="icon-button" data-action="toggle-language" aria-label="Switch language">${lang.toUpperCase()}</button><a href="#/wellness" class="icon-button" aria-label="${escapeHtml(t('Wellness library', lang))}">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="${escapeHtml(t('Settings', lang))}">${icon('settings')}</a></div></header>
       <main id="main" class="workspace" data-screen="${route.name}" tabindex="-1">${content}</main>
-      <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active)}</nav></div></div>`;
+      <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav></div></div>`;
   }
   document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
   const intervalScroll = document.querySelector('[data-interval-scroll]');
@@ -243,8 +253,10 @@ function applySnapshot(payload) {
   state.account = payload.user;
   state.name = payload.user.name;
   state.reduceMotion = payload.user.reduceMotion;
+  state.language = payload.user.language ?? state.language;
   for (const key of ['cycles','moods','journal','symptoms','sleep']) state[key] = payload[key];
   state.fertility = payload.fertility ?? [];
+  state.pregnancyChecklist = payload.pregnancyChecklist ?? [];
   state.analysis = payload.analysis;
   state.mood = state.moods.find(entry => entry.date === dateKey(new Date()))?.mood ?? '';
 }
@@ -338,6 +350,49 @@ const actions = {
     state.partnerShareToken = '';
     render();
     notify('Partner share link revoked.');
+  },
+  'set-language': control => {
+    const lang = control.dataset.language === 'id' ? 'id' : 'en';
+    state.language = lang;
+    try { localStorage.setItem('lunara-language', lang); } catch {}
+    render();
+  },
+  'toggle-language': async () => {
+    const next = languageOf(state) === 'id' ? 'en' : 'id';
+    await api('preferences', {
+      name: state.name,
+      tracking: state.account.tracking,
+      reduceMotion: state.reduceMotion,
+      cycleLength: state.account.cycleLength ?? null,
+      periodLength: state.account.periodLength ?? null,
+      language: next,
+    });
+    try { localStorage.setItem('lunara-language', next); } catch {}
+    render();
+    notify(next === 'id' ? 'Bahasa diubah ke Bahasa Indonesia.' : 'Language switched to English.');
+  },
+  'reminder-permission': async () => {
+    if (typeof Notification === 'undefined') {
+      state.notificationPermission = 'unsupported';
+      render();
+      return;
+    }
+    state.notificationPermission = await Notification.requestPermission();
+    render();
+    checkReminder();
+    notify(state.notificationPermission === 'granted' ? 'Reminder notifications enabled.' : 'Notification permission updated.');
+  },
+  'confirm-import': async () => {
+    const entries = state.importPreview?.entries ?? [];
+    if (!entries.length) return;
+    await api('import/health', { entries });
+    state.importPreview = null;
+    render();
+    notify(`Imported ${entries.length} entries.`);
+  },
+  'cancel-import': () => {
+    state.importPreview = null;
+    render();
   },
   'privacy-consent-dialog': () => privacyModal('consent'),
   'privacy-export-dialog': () => privacyModal('export'),
@@ -600,6 +655,7 @@ function preferences(data) {
   return {
     name: data.get('name') ?? state.name, tracking: data.get('tracking'),
     goalMode: data.get('goalMode') ?? state.account?.goalMode ?? 'cycle',
+    language: data.get('language') ?? state.account?.language ?? state.language ?? 'en',
     pregnancyStart: data.get('pregnancyStart') || null,
     reminderTime: data.get('reminderTime') || null,
     cycleLength: optionalNumber(data.get('cycleLength')), periodLength: optionalNumber(data.get('periodLength')),
@@ -778,13 +834,43 @@ const submit = {
   },
   async settings(data) {
     await api('preferences', preferences(data));
+    try { localStorage.setItem('lunara-language', languageOf(state)); } catch {}
     document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
+    render();
+    checkReminder();
     notify('Preferences applied.');
+  },
+  async healthImport(data) {
+    const file = data.get('file');
+    let text = '';
+    if (file && typeof file.size === 'number' && file.size > 0) {
+      if (file.size > 65536) throw new Error('Import file must be 64 KB or smaller.');
+      text = await file.text();
+    } else {
+      text = String(data.get('text') ?? '');
+    }
+    state.importPreview = parseHealthImport(text, dateKey(new Date()));
+    render();
   },
 };
 
 document.addEventListener('change', event => {
   const field = event.target;
+  if (field.matches('[data-checklist-item]')) {
+    const itemId = field.dataset.checklistItem;
+    const completed = field.checked;
+    write(async () => {
+      try {
+        await api('pregnancy/checklist', { itemId, completed });
+        render();
+        notify(completed ? 'Checklist item completed.' : 'Checklist item updated.');
+      } catch (error) {
+        field.checked = !completed;
+        throw error;
+      }
+    }, field);
+    return;
+  }
   const explorer = field.closest('[data-interval-explorer]');
   if (!explorer) return;
   const points = explorer.querySelector('[data-interval-points]');
@@ -840,6 +926,24 @@ window.addEventListener('hashchange', () => {
   }
 });
 
+function checkReminder() {
+  if (!state.account?.consent || !state.account?.reminderTime || state.notificationPermission !== 'granted') return;
+  const key = 'lunara-reminder:' + state.account.id;
+  let lastNotified = null;
+  try { lastNotified = localStorage.getItem(key); } catch {}
+  const now = new Date();
+  if (!reminderDue(state.account.reminderTime, now, lastNotified)) return;
+  try { localStorage.setItem(key, dateKey(now)); } catch {}
+  const options = { body: t('Time for your daily check-in.', languageOf(state)), icon: '/assets/brand/logo-mark.svg', tag: 'lunara-daily' };
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.ready.then(reg => reg.showNotification('LUNARA', options)).catch(() => {
+      if (typeof Notification !== 'undefined') new Notification('LUNARA', options);
+    });
+  } else if (typeof Notification !== 'undefined') {
+    new Notification('LUNARA', options);
+  }
+}
+
 async function start() {
   app.innerHTML = '<main id="main" class="loading" tabindex="-1" aria-busy="true"><p role="status">Loading LUNARA…</p><div class="skeleton" aria-hidden="true"></div></main>';
   try {
@@ -847,6 +951,7 @@ async function start() {
     if (!response.ok) throw new Error('Asset catalog unavailable');
     image = createImage(await response.json());
     render();
+    checkReminder();
   } catch {
     app.innerHTML = `<main id="main" tabindex="-1" class="loading"><h1>LUNARA couldn’t load</h1><p>Reload to try again.</p><button class="action primary" type="button" id="retry">Reload</button></main>`;
     document.querySelector('#retry').addEventListener('click', start, { once: true });
@@ -854,6 +959,8 @@ async function start() {
 }
 
 start();
+setInterval(checkReminder, 30_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminder(); });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});

@@ -9,7 +9,7 @@ export function openDatabase(file, key = null) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version > 5) throw new Error('Unsupported LUNARA database version');
+    if (version > 6) throw new Error('Unsupported LUNARA database version');
     if (version === 0) db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, recovery TEXT NOT NULL,
@@ -99,6 +99,17 @@ export function openDatabase(file, key = null) {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS partner_shares_token_idx ON partner_shares(token);
       PRAGMA user_version=5;
+    `);
+    if (version < 6) db.exec(`
+      ALTER TABLE users ADD COLUMN perimenopause_mode INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN ui_language TEXT NOT NULL DEFAULT 'en' CHECK(ui_language IN ('en','id'));
+      CREATE TABLE IF NOT EXISTS pregnancy_checklists (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        item_id TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, item_id)
+      ) STRICT;
+      PRAGMA user_version=6;
     `);
     db.exec('COMMIT');
   } catch (error) {
