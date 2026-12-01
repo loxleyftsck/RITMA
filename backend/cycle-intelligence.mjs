@@ -134,7 +134,102 @@ function wellnessSummary({ moods, symptoms, sleep }, today) {
   };
 }
 
-export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [] }, asOf) {
+const PHASE_DISCLAIMER = 'Planning estimates based on recorded dates only; not for contraception, fertility treatment, or medical diagnosis.';
+
+function estimatePhase({ records, closed, next, medianDays, medianPeriodDays, today, asOf, recorded, estimated }) {
+  const latest = records.at(-1);
+  if (!latest || today < latest.start) {
+    return { phase: 'undetermined', cycleDay: null, fertileWindow: null, disclaimer: PHASE_DISCLAIMER };
+  }
+  const cycleDay = today - latest.start + 1;
+  if (recorded) {
+    return { phase: 'menstrual', cycleDay, fertileWindow: null, disclaimer: PHASE_DISCLAIMER };
+  }
+  if (next.status !== 'estimated' || !medianDays) {
+    return {
+      phase: estimated ? 'menstrual' : 'undetermined',
+      cycleDay: cycleDay <= MAX_HORIZON ? cycleDay : null,
+      fertileWindow: null,
+      disclaimer: PHASE_DISCLAIMER,
+    };
+  }
+  const cycleLen = Math.round(medianDays);
+  const periodLen = medianPeriodDays ? Math.round(medianPeriodDays) : 5;
+  const ovOffset = Math.max(periodLen + 1, cycleLen - 14);
+  const fertileFrom = latest.start + Math.max(periodLen, ovOffset - 5);
+  const ovDay = latest.start + ovOffset;
+  const fertileTo = latest.start + ovOffset + 1;
+  const fertileWindow = { from: dateAt(fertileFrom), to: dateAt(fertileTo), ovulationDay: dateAt(ovDay) };
+
+  let phase = 'undetermined';
+  if (estimated) phase = 'menstrual';
+  else if (today < fertileFrom) phase = 'follicular';
+  else if (today >= fertileFrom && today <= fertileTo) phase = 'fertile';
+  else if (today > fertileTo && today < dayNumber(next.from)) phase = 'luteal';
+  else if (closed.some(r => r.start === latest.start && today <= r.end)) phase = 'menstrual';
+
+  return { phase, cycleDay, fertileWindow, disclaimer: PHASE_DISCLAIMER };
+}
+
+function estimatePregnancy(pregnancyStart, today) {
+  const start = dayNumber(pregnancyStart);
+  if (start === null || start > today) return null;
+  const elapsed = today - start;
+  const weeks = Math.floor(elapsed / 7);
+  const days = elapsed % 7;
+  const trimester = weeks < 14 ? 1 : weeks < 28 ? 2 : 3;
+  return {
+    startDate: pregnancyStart,
+    weeks,
+    days,
+    trimester,
+    dueDate: dateAt(start + 280),
+  };
+}
+
+function wellbeingScore(wellness) {
+  const parts = [];
+  const factors = [];
+  if (wellness.energy?.average != null) {
+    parts.push((wellness.energy.average / 5) * 100);
+    factors.push('energy');
+  }
+  if (wellness.stress?.average != null) {
+    parts.push(((6 - wellness.stress.average) / 5) * 100);
+    factors.push('stress');
+  }
+  if (wellness.sleepMinutes?.average != null) {
+    const sleepRatio = Math.min(1, wellness.sleepMinutes.average / 480);
+    parts.push(sleepRatio * 100);
+    factors.push('sleep');
+  }
+  if (!parts.length) return { score: null, label: null, factors: [] };
+  const score = Math.round(parts.reduce((sum, v) => sum + v, 0) / parts.length);
+  const label = score >= 75 ? 'High' : score >= 50 ? 'Balanced' : 'Low';
+  return { score, label, factors };
+}
+
+function fertilitySummary(fertility = [], today) {
+  const first = today - (WELLNESS_DAYS - 1);
+  const recent = fertility.filter(record => {
+    const day = dayNumber(record?.date);
+    return day !== null && day >= first && day <= today;
+  });
+  const bbtValues = recent.map(r => r.bbt).filter(v => typeof v === 'number' && Number.isFinite(v) && v >= 34 && v <= 42);
+  const latest = recent.at(0) ?? null;
+  return {
+    count: recent.length,
+    bbtCount: bbtValues.length,
+    averageBbt: bbtValues.length ? Number((bbtValues.reduce((a, b) => a + b, 0) / bbtValues.length).toFixed(2)) : null,
+    latestDate: latest?.date ?? null,
+    latestBbt: latest?.bbt ?? null,
+    latestMucus: latest?.mucus ?? null,
+    latestLh: latest?.lh ?? null,
+    latestFlow: latest?.flow ?? null,
+  };
+}
+
+export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [], fertility = [], goalMode = 'cycle', pregnancyStart = null }, asOf) {
   const today = dayNumber(asOf);
   if (today === null) throw new TypeError('Provide a valid local calendar date');
   const { records, needsReview } = normalizeCycles(cycles, today);
@@ -145,19 +240,29 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
   const next = estimate(recent, latest, today, needsReview || interrupted);
   const recorded = closed.some(record => record.start <= today && today <= record.end) || latest?.start === today;
   const estimated = next.status === 'estimated' && next.from <= asOf && asOf <= next.to;
+  const medianDays = median(intervals.map(entry => entry.days));
+  const medianPeriodDays = median(closed.map(entry => entry.end - entry.start + 1));
+  const wellness = wellnessSummary({ moods, symptoms, sleep }, today);
   return {
     asOf,
+    goalMode,
+    pregnancy: goalMode === 'pregnancy' ? estimatePregnancy(pregnancyStart, today) : null,
     cycle: {
       loggedPeriods: records.length,
       closedPeriods: closed.length,
       latestStart: latest ? dateAt(latest.start) : null,
       openPeriod: Boolean(latest && latest.end === null),
       intervals,
-      medianDays: median(intervals.map(entry => entry.days)),
-      medianPeriodDays: median(closed.map(entry => entry.end - entry.start + 1)),
+      medianDays,
+      medianPeriodDays,
       phaseToday: recorded ? 'recorded-menstrual-day' : estimated ? 'estimated-menstrual-start' : 'undetermined',
+      estimatedPhase: estimatePhase({ records, closed, next, medianDays, medianPeriodDays, today, asOf, recorded, estimated }),
       next,
     },
-    wellness: wellnessSummary({ moods, symptoms, sleep }, today),
+    wellness: {
+      ...wellness,
+      wellbeing: wellbeingScore(wellness),
+    },
+    fertility: fertilitySummary(fertility, today),
   };
 }

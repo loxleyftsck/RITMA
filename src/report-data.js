@@ -59,13 +59,14 @@ export function buildReport(records, filter) {
   const moods = records.moods.filter(inRange).sort((a,b) => a.date.localeCompare(b.date));
   const symptoms = records.symptoms.filter(inRange).sort((a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   const sleep = records.sleep.filter(inRange).sort((a,b) => a.date.localeCompare(b.date));
+  const fertility = (records.fertility ?? []).filter(inRange).sort((a,b) => a.date.localeCompare(b.date));
   const notes = includeNotes ? records.journal.filter(inRange).sort((a,b) => a.date.localeCompare(b.date)) : [];
   const intervals = (records.analysis?.cycle.intervals ?? []).filter(entry => observedInterval(entry, from, to));
   const moodScores = key => moods.map(entry => entry[key]).filter(value => Number.isInteger(value) && value >= 1 && value <= 5);
   const energy = moodScores('energy');
   const stress = moodScores('stress');
   return {
-    from, to, includeNotes, periods, moods, symptoms, sleep, notes, intervals,
+    from, to, includeNotes, periods, moods, symptoms, sleep, fertility, notes, intervals,
     summary: {
       recordedDays: periods.reduce((sum,row) => sum + row.recordedDays, 0),
       moodCounts: groupCount(moods.map(entry => entry.mood)),
@@ -96,6 +97,8 @@ export function reportSections(report) {
       rows:report.symptoms.map(row => [row.date,row.time,row.name,row.severity]) },
     { title:'Sleep records', headers:['Date','Duration (minutes)','Quality'], widths:[.32,.36,.32],
       rows:report.sleep.map(row => [row.date,String(row.minutes),row.quality]) },
+    ...((report.fertility?.length ?? 0) ? [{ title:'Body signals & fertility', headers:['Date','BBT (°C)','Mucus','LH / Flow'], widths:[.25,.20,.27,.28],
+      rows:report.fertility.map(row => [row.date, safe(row.bbt), safe(row.mucus), [row.lh, row.flow].filter(Boolean).join(' / ')]) }] : []),
     ...(report.includeNotes ? [{ title:'Personal journal notes', headers:['Date','Note'], widths:[.25,.75],
       rows:report.notes.map(row => [row.date,row.note]) }] : []),
   ];

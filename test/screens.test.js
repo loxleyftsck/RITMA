@@ -4,6 +4,7 @@ import test from 'node:test';
 import { createImage } from '../src/components.js';
 import { dateKey, monthDays, renderScreen, routeFromHash, routes } from '../src/screens.js';
 import { appServer } from '../server.mjs';
+import { analyzeHistory } from '../backend/cycle-intelligence.mjs';
 
 const assetRoot = new URL('../public/assets/', import.meta.url);
 const catalog = JSON.parse(await readFile(new URL('catalog.json', assetRoot), 'utf8'));
@@ -13,8 +14,8 @@ const preview = {
   selectedDate: '', month: { year: 2024, month: 1 }, companionTopic: -1, reduceMotion: false,
 };
 
-test('all 18 routes render a page heading and resolve every artwork reference', async () => {
-  assert.equal(routes.size, 18);
+test('all 20 routes render a page heading and resolve every artwork reference', async () => {
+  assert.equal(routes.size, 20);
   for (const route of routes) {
     const markup = renderScreen(routeFromHash('#/' + route), image, preview);
     assert.match(markup, /<h1 id="page-title"/, route);
@@ -50,6 +51,36 @@ test('mobile mood artwork decorates labeled controls and paused tracking suppres
   assert.match(paused, /Tracking is paused/);
   assert.equal([...paused.matchAll(/data-mood="\w+" aria-pressed="\w+" disabled/g)].length, 5);
   assert.doesNotMatch(paused, /Next period estimate/);
+});
+
+test('Phase 12 renders daily insight, fertility, pregnancy mode, and partner screens', () => {
+  const today = dateKey(new Date());
+  const home = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    account: { consent: true, goalMode: 'ttc' },
+    analysis: {
+      goalMode: 'ttc',
+      cycle: { phaseToday: 'undetermined', estimatedPhase: { phase: 'fertile', cycleDay: 14 }, next: { status: 'insufficient-history' } },
+      wellness: { wellbeing: { score: 82, label: 'High', factors: ['energy', 'sleep'] } },
+    },
+  });
+  assert.match(home, /daily-insight-heading/);
+  assert.match(home, /Well-being 82\/100/);
+  assert.match(home, /data-action="fertility-dialog"/);
+
+  const fertility = renderScreen(routeFromHash('#/fertility'), image, {
+    ...preview,
+    fertility: [{ date: today, bbt: 36.55, mucus: 'Egg-white', lh: 'Peak', flow: null }],
+  });
+  assert.match(fertility, /36\.55°C/);
+  assert.match(fertility, /LH: Peak/);
+
+  const partner = renderScreen(routeFromHash('#/partner?token=sampletoken1234567890123456789012'), image, {
+    ...preview,
+    partnerView: { name: 'Ayu', phase: 'follicular', cycleDay: 8, disclaimer: 'Planning only.' },
+  });
+  assert.match(partner, /Ayu’s summary/);
+  assert.match(partner, /Cycle day 8/);
 });
 
 test('Today combines observed cycle data with real daily logs and consent-aware actions', () => {

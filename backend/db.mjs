@@ -9,7 +9,7 @@ export function openDatabase(file, key = null) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version > 4) throw new Error('Unsupported LUNARA database version');
+    if (version > 5) throw new Error('Unsupported LUNARA database version');
     if (version === 0) db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, recovery TEXT NOT NULL,
@@ -77,6 +77,28 @@ export function openDatabase(file, key = null) {
       CREATE INDEX audit_subject_idx ON audit_events(subject);
       CREATE INDEX audit_time_idx ON audit_events(happened_at);
       PRAGMA user_version=4;
+    `);
+    if (version < 5) db.exec(`
+      ALTER TABLE users ADD COLUMN goal_mode TEXT NOT NULL DEFAULT 'cycle'
+        CHECK(goal_mode IN ('cycle','ttc','pregnancy'));
+      ALTER TABLE users ADD COLUMN pregnancy_start TEXT;
+      ALTER TABLE users ADD COLUMN reminder_time TEXT;
+      CREATE TABLE IF NOT EXISTS fertility_logs (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        bbt REAL,
+        mucus TEXT,
+        lh TEXT,
+        flow TEXT,
+        PRIMARY KEY(user_id, date)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS partner_shares (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        token TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS partner_shares_token_idx ON partner_shares(token);
+      PRAGMA user_version=5;
     `);
     db.exec('COMMIT');
   } catch (error) {

@@ -136,6 +136,37 @@ test('privacy controls scope portable data, withdraw consent, and remove all act
   }
 });
 
+test('fertility logging, goal modes, and revocable partner share enforce consent and isolation', async () => {
+  const server = await listen(':memory:');
+  try {
+    const owner = await server.call('register', { body: registration });
+    const post = (path, body) => server.call(path, { session: owner, body });
+    await post('preferences', { ...setup, goalMode: 'ttc', reminderTime: '20:30' });
+    const fert = await post('fertility', { date: day, bbt: 36.52, mucus: 'Egg-white', lh: 'Peak' });
+    assert.equal(fert.status, 200);
+    assert.equal(fert.json.user.goalMode, 'ttc');
+    assert.equal(fert.json.user.reminderTime, '20:30');
+    assert.equal(fert.json.fertility.length, 1);
+    assert.equal(fert.json.fertility[0].bbt, 36.52);
+
+    const shared = await post('partner/share', {});
+    assert.equal(shared.status, 200);
+    assert.ok(shared.json.partnerShareToken);
+    const viewed = await server.call(`partner/view?token=${encodeURIComponent(shared.json.partnerShareToken)}`);
+    assert.equal(viewed.status, 200);
+    assert.equal(viewed.json.name, registration.name);
+    assert.equal(viewed.json.goalMode, 'ttc');
+
+    await post('privacy/consent', { granted: false });
+    assert.equal((await server.call(`partner/view?token=${encodeURIComponent(shared.json.partnerShareToken)}`)).status, 404);
+    await post('privacy/consent', { granted: true });
+    await post('partner/revoke', {});
+    assert.equal((await server.call(`partner/view?token=${encodeURIComponent(shared.json.partnerShareToken)}`)).status, 404);
+  } finally {
+    await server.close();
+  }
+});
+
 test('sessions expire after idle and absolute limits and sign-in limits return Retry-After', async () => {
   let current = Date.now();
   const server = await listen(':memory:', null, () => current);

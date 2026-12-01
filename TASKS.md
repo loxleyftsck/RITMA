@@ -69,3 +69,14 @@
 - [x] **INS-05 — Open the Health Report from Insights.** Add an **Open health report** action that takes the user to the existing report preview. Keep date review, journal-note consent, and PDF/CSV export in the report flow.
 
 Product references [Flo cycle history](https://help.flo.health/hc/en-us/articles/4407228784276-Analyzing-your-cycles-and-symptoms) and [Flo symptom calendar](https://help.flo.health/hc/en-us/articles/4406826542740-Logging-your-symptoms).
+
+## Phase 12 (Flo parity & experience upgrade)
+
+- [x] Add estimated cycle phase calculation (menstrual, follicular, fertile/ovulation planning window, luteal) with clear non-contraceptive disclaimers in `backend/cycle-intelligence.mjs` and tests in `test/intelligence.test.js`.
+- [x] Add fertility & body-signal logging (BBT, cervical mucus, LH ovulation test, flow intensity) via a numbered SQLite migration in `backend/db.mjs`, API endpoints in `backend/api.mjs`, and privacy-scoped export/delete support.
+- [x] Add life-stage goal modes (Cycle Tracking, Trying to Conceive / TTC, Pregnancy) in onboarding/preferences and adapt Today/Cycle views dynamically per mode and cycle phase.
+- [x] Upgrade Today dashboard with a phase-aware daily insight card, a daily well-being summary score (sleep, mood, energy, stress, cycle phase), and quick one-tap check-in prompts.
+- [x] Expand symptom & mood tracking variables (physical, skin, digestive, discharge, activity) and reflect them in `Insights` patterns and `Health Report` PDF/CSV exports.
+- [x] Upgrade AI Care (Lumi) with phase- and goal-aware follow-up suggestions and expand the sourced Wellness Library beyond 9 articles (covering TTC, ovulation signals, PMS, and perimenopause).
+- [x] Add a read-only Partner Share summary view/export (opt-in, consent-gated, revocable token) and PWA manifest + service worker + local reminder scheduling so LUNARA works like a mobile app.
+- [x] Run `npm test`, verify all routes/assets and browser QA with synthetic accounts on a separate `LUNARA_DB` and `PORT`, and record results in `docs/QA_REPORT.md`.

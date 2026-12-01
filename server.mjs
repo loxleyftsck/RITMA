@@ -70,12 +70,13 @@ export function appServer({ database = ':memory:', databaseKey = null, careRoute
     }
     const assetRequest = pathname.startsWith('/assets/');
     const sourceRequest = pathname.startsWith('/src/');
-    if (!assetRequest && !sourceRequest && pathname !== '/') {
+    const pwaRequest = pathname === '/manifest.json' || pathname === '/sw.js';
+    if (!assetRequest && !sourceRequest && !pwaRequest && pathname !== '/') {
       response.writeHead(404).end();
       return;
     }
-    const allowed = resolve(root, assetRequest ? 'public/assets' : sourceRequest ? 'src' : '.');
-    const file = resolve(root, pathname === '/' ? 'index.html' : assetRequest ? `public${pathname}` : `.${pathname}`);
+    const allowed = resolve(root, (assetRequest || pwaRequest) ? 'public' : sourceRequest ? 'src' : '.');
+    const file = resolve(root, pathname === '/' ? 'index.html' : (assetRequest || pwaRequest) ? `public${pathname}` : `.${pathname}`);
     if (!file.startsWith(allowed + sep) || !types[extname(file)]) {
       response.writeHead(404).end();
       return;

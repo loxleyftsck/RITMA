@@ -32,13 +32,13 @@ test('existing databases convert to encrypted storage and verified backups resto
     const active = openDatabase(live,key);
     try {
       assert.equal(active.prepare('SELECT value FROM sample').get().value, marker);
-      assert.equal(active.pragma('user_version',{simple:true}),4);
+      assert.equal(active.pragma('user_version',{simple:true}),5);
     } finally { active.close(); }
     assert.equal((await readFile(live)).includes(Buffer.from(marker)), false);
     assert.throws(() => inspectEncrypted(live, randomBytes(32)));
-    assert.equal(backupEncrypted(live,backup,key),4);
+    assert.equal(backupEncrypted(live,backup,key),5);
     assert.throws(() => backupEncrypted(live,backup,key), /EEXIST/);
-    assert.equal(backupEncrypted(backup,restore,key),4);
+    assert.equal(backupEncrypted(backup,restore,key),5);
     const restored = encryptedConnection(restore,key,{ readonly:true });
     try { assert.equal(restored.prepare('SELECT value FROM sample').get().value, marker); }
     finally { restored.close(); }

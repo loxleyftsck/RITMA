@@ -118,6 +118,14 @@ In the isolated Chrome preview, both saved values initially populated their grou
 ## Lumi interaction GIFs
 
 - Validated all frames for transparency and duration. Both GIFs play once. The 256 × 256 wave has 12 frames over 1.10 seconds. The 160 × 160 thinking animation has 11 frames over 1.43 seconds.
+
+## Phase 12 — Flo parity & experience upgrade
+
+**Date** 1 December 2026  
+**Environment** Windows, Node.js 24.19.0, isolated loopback server (`PORT=4199`, temporary encrypted `LUNARA_DB`), and synthetic account (`qa-phase12@example.test`).
+
+- **Automated test suite:** All **35 of 35** tests passed via `npm test` (`node --test`), covering SQLite migration `v5` (`fertility_logs`, `partner_shares`, `goal_mode`, `pregnancy_start`, `reminder_time`), estimated cycle phase calculation (`menstrual`, `follicular`, `fertile`, `luteal`) with non-contraceptive disclaimers, pregnancy week/trimester/due-date calculation, fertility logging & consent gating, revocable partner share links, expanded symptom & Wellness Library entries (13 sourced articles), and all 20 UI routes + asset resolution.
+- **Browser QA:** Registered synthetic account, dismissed recovery code modal, completed onboarding in `Trying to conceive (TTC)` mode with consent, verified the phase-aware `Daily insight` card and `Calm` mood logging on Home, logged BBT (`36.55 °C`), cervical mucus (`Egg-white`), and LH (`Peak`) via `Log body signals`, verified `#/fertility` and `#/wellness` (including the 4 new articles), and created + revoked a read-only `#/partner` share link. Zero console errors observed across all visited views.
 - At 390 px in the isolated browser preview, clicking Lumi loaded and decoded the wave GIF. Pressing Enter replayed it, and the static portrait returned automatically. Sending a message loaded the thinking GIF while the pending state was visible.
 - At 320 px with Reduce interface motion enabled, both interactions kept the static portrait. Greeting feedback and the pending message remained available. No horizontal overflow or console errors appeared. Both GIFs passed the server MIME checks and all 30 automated tests passed.
 
@@ -246,3 +254,11 @@ Re-ran the same 50 prompts over the companion API with the local qwen2.5:7b-inst
 - The sleep API rejected 24 h 59 min without changing the selected date. Retrying with 7 h 20 min displayed the saved duration and focused the selected date. Saving mood focused the existing check-in control and updated the strip to today. The update also worked with the account's reduced-motion preference enabled.
 - With tracking paused, saved mood and sleep remained visible. Selecting an empty date displayed its empty state with no quick-write actions. The browser checks used pointer and keyboard input.
 - All 39 automated tests passed. The weekly rendering regression covers a year boundary, unavailable records, multiple symptoms, zero-minute sleep, and consent-aware actions.
+
+## Phase 12 — Flo parity & experience upgrade
+
+**Date** 1 December 2026  
+**Environment** Windows, Node.js 24.19.0, isolated loopback server (`PORT=4199`, temporary encrypted `LUNARA_DB`), and synthetic account (`qa-phase12@example.test`).
+
+- **Automated test suite:** All tests passed via `npm test` (`node --test`), covering SQLite migration `v5` (`fertility_logs`, `partner_shares`, `goal_mode`, `pregnancy_start`, `reminder_time`), estimated cycle phase calculation (`menstrual`, `follicular`, `fertile`, `luteal`) with non-contraceptive disclaimers, pregnancy week/trimester/due-date calculation, fertility logging & consent gating, revocable partner share links, expanded symptom & Wellness Library entries (13 sourced articles), and all 20 UI routes + asset resolution.
+- **Browser QA:** Registered synthetic account, dismissed recovery code modal, completed onboarding in `Trying to conceive (TTC)` mode with consent, verified the phase-aware `Daily insight` card and `Calm` mood logging on Home, logged BBT (`36.55 °C`), cervical mucus (`Egg-white`), and LH (`Peak`) via `Log body signals`, verified `#/fertility` and `#/wellness` (including the 4 new articles), and created + revoked a read-only `#/partner` share link. Zero console errors observed across all visited views.

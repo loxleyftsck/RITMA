@@ -26,6 +26,28 @@ test('forecast uses recorded intervals across leap day, independent of declared 
   assert.equal(analyzeHistory({ cycles: periods }, '2024-05-02').cycle.next.status, 'expired-window');
 });
 
+test('estimatedPhase computes menstrual, follicular, fertile, and luteal planning phases with disclaimer', () => {
+  const menstrual = analyzeHistory({ cycles: periods }, '2024-04-02').cycle.estimatedPhase;
+  assert.equal(menstrual.phase, 'menstrual');
+  assert.equal(menstrual.cycleDay, 4);
+  assert.match(menstrual.disclaimer, /not for contraception/i);
+
+  const follicular = analyzeHistory({ cycles: periods }, '2024-04-06').cycle.estimatedPhase;
+  assert.equal(follicular.phase, 'follicular');
+  assert.ok(follicular.fertileWindow);
+
+  const fertile = analyzeHistory({ cycles: periods }, follicular.fertileWindow.ovulationDay).cycle.estimatedPhase;
+  assert.equal(fertile.phase, 'fertile');
+
+  const luteal = analyzeHistory({ cycles: periods }, '2024-04-22').cycle.estimatedPhase;
+  assert.equal(luteal.phase, 'luteal');
+
+  const preg = analyzeHistory({ cycles: periods, goalMode: 'pregnancy', pregnancyStart: '2024-02-01' }, '2024-04-10');
+  assert.equal(preg.pregnancy.weeks, 9);
+  assert.equal(preg.pregnancy.trimester, 1);
+  assert.equal(preg.pregnancy.dueDate, '2024-11-07');
+});
+
 test('history with missing, open, inconsistent, highly variable and long intervals avoids unjustified estimates', () => {
   assert.deepEqual(analyzeHistory({}, '2024-04-10').cycle.next, { status: 'insufficient-history' });
   assert.equal(analyzeHistory({ cycles: periods.slice(0, 3) }, '2024-04-10').cycle.next.status, 'insufficient-history');
@@ -99,7 +121,7 @@ test('schema upgrade preserves previously saved rows and associates legacy prove
     prior.close();
     const migrated = openDatabase(file);
     try {
-      assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 4);
+      assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 5);
       assert.equal(migrated.prepare("SELECT source FROM cycles WHERE user_id='sample'").get().source, 'legacy');
     } finally {
       migrated.close();

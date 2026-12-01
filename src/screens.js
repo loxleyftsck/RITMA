@@ -6,7 +6,11 @@ export const primaryNav = [
   ['home', 'Home', 'home'], ['cycle', 'Cycle', 'cycle'], ['insights', 'Insights', 'insights'],
   ['companion', 'AI Care', 'care'], ['profile', 'Profile', 'user'],
 ];
-export const routes = new Set(['welcome', 'login', 'register', 'recovery', 'onboarding', 'home', 'cycle', 'cycle-details', 'mood', 'symptoms', 'sleep', 'insights', 'companion', 'report', 'wellness', 'profile', 'settings', 'privacy']);
+export const routes = new Set([
+  'welcome', 'login', 'register', 'recovery', 'onboarding', 'home', 'cycle', 'cycle-details',
+  'mood', 'symptoms', 'sleep', 'fertility', 'insights', 'companion', 'report', 'wellness',
+  'profile', 'settings', 'privacy', 'partner',
+]);
 export const phases = [
   ['menstrual', 'Menstrual', 'Period days and cycle history.'],
   ['follicular', 'Follicular', 'The phase leading up to ovulation.'],
@@ -14,7 +18,18 @@ export const phases = [
   ['luteal', 'Luteal', 'The phase after ovulation, when it occurs.'],
 ];
 export const moods = ['Radiant', 'Calm', 'Tender', 'Tired', 'Low'];
-export const symptoms = ['Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue', 'Other'];
+export const symptoms = [
+  'Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue',
+  'Backache', 'Breast Tenderness', 'Nausea', 'Cravings', 'Spotting', 'Digestive Shift', 'Exercise', 'Discharge', 'Other',
+];
+export const goalModes = [
+  ['cycle', 'Cycle tracking'],
+  ['ttc', 'Trying to conceive (TTC)'],
+  ['pregnancy', 'Track pregnancy'],
+];
+export const mucusTypes = ['Dry', 'Sticky', 'Creamy', 'Watery', 'Egg-white'];
+export const lhLevels = ['Negative', 'High', 'Peak'];
+export const flowLevels = ['Spotting', 'Light', 'Medium', 'Heavy'];
 const steps = [
   ['cycle-awareness', 'Meet your rhythm.', 'See your logs in one place and learn the language of your cycle.'],
   ['emotional-wellness', 'Make room for how you feel.', 'Check in when it feels helpful and notice what changes over time.'],
@@ -68,9 +83,32 @@ function periodEstimate(analysis, detail = false) {
 }
 
 function phaseLabel(analysis) {
+  if (analysis?.goalMode === 'pregnancy' && analysis?.pregnancy) {
+    return `Week ${analysis.pregnancy.weeks} · Day ${analysis.pregnancy.days} (Trimester ${analysis.pregnancy.trimester})`;
+  }
   if (analysis?.cycle.phaseToday === 'recorded-menstrual-day') return 'Menstrual day recorded today';
   if (analysis?.cycle.phaseToday === 'estimated-menstrual-start') return 'Today falls in the estimated start window';
+  const est = analysis?.cycle?.estimatedPhase?.phase;
+  if (est === 'follicular') return 'Estimated follicular phase (planning only)';
+  if (est === 'fertile') return 'Estimated fertile planning window';
+  if (est === 'luteal') return 'Estimated luteal phase (planning only)';
   return 'Current phase undetermined';
+}
+
+function dailyInsightCopy(analysis) {
+  if (analysis?.goalMode === 'pregnancy' && analysis?.pregnancy) {
+    return `Pregnancy tracking: Week ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} days (estimated due date ${formatDate(analysis.pregnancy.dueDate)}).`;
+  }
+  const phase = analysis?.cycle?.estimatedPhase?.phase;
+  if (phase === 'menstrual') return 'Menstrual phase: prioritize rest, warmth, and hydration; log flow and cramps if helpful.';
+  if (phase === 'follicular') return 'Follicular phase: energy often rises after bleeding ends. Good time to note sleep and activity.';
+  if (phase === 'fertile') {
+    return analysis?.goalMode === 'ttc'
+      ? 'Estimated fertile window: log BBT, cervical mucus, or LH test strips for clearer personal patterns.'
+      : 'Estimated fertile planning window based on your saved cycle dates (not for contraception).';
+  }
+  if (phase === 'luteal') return 'Luteal phase: watch for energy shifts, bloating, or tender moods and check in daily.';
+  return 'Log your period starts, mood, and sleep to unlock phase-aware daily insights.';
 }
 
 function welcome(image) {
@@ -115,10 +153,18 @@ function recovery(image) {
 
 function trackingFields(account) {
   const options = [['cycle','Cycle tracking'], ['wellness','Wellness check-ins'], ['both','Cycle and wellness']];
-  return `<label class="field"><span>Tracking preference</span><select name="tracking">${options.map(([value,label]) => `<option value="${value}" ${account.tracking === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+  const currentGoal = account.goalMode ?? 'cycle';
+  return `<div class="form-columns">
+      <label class="field"><span>Tracking preference</span><select name="tracking">${options.map(([value,label]) => `<option value="${value}" ${account.tracking === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      <label class="field"><span>Life-stage goal</span><select name="goalMode">${goalModes.map(([value,label]) => `<option value="${value}" ${currentGoal === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    </div>
     <div class="form-columns">
       ${field('Typical cycle length in days (optional)', 'cycleLength', 'number', `min="1" max="365" value="${account.cycleLength ?? ''}"`)}
       ${field('Typical period length in days (optional)', 'periodLength', 'number', `min="1" max="365" value="${account.periodLength ?? ''}"`)}
+    </div>
+    <div class="form-columns">
+      ${field('Pregnancy start / LMP (optional)', 'pregnancyStart', 'date', `max="${dateKey(new Date())}" value="${account.pregnancyStart ?? ''}"`)}
+      ${field('Daily check-in reminder (optional)', 'reminderTime', 'time', `value="${account.reminderTime ?? ''}"`)}
     </div>`;
 }
 
@@ -237,7 +283,13 @@ function home(image, state) {
   const symptomCount = todaySymptoms.length;
   const sleepEntry = state.sleep.find(entry => entry.date === today);
   const carePrompt = symptomCount ? 'insights-symptoms' : sleepEntry ? 'insights-sleep' : checkIn ? 'insights-mood' : 'phase';
-  return `<div class="home-heading"><p><time datetime="${today}">${displayDay}</time></p>${heading('Welcome' + name + '.')}</div>
+  const fertilityEntry = (state.fertility ?? []).find(entry => entry.date === today);
+  const wellbeing = state.analysis?.wellness?.wellbeing;
+  const goalMode = state.account?.goalMode ?? 'cycle';
+  const fertilityStatus = fertilityEntry
+    ? [fertilityEntry.bbt ? `${fertilityEntry.bbt}°C` : '', fertilityEntry.lh ? `LH ${fertilityEntry.lh}` : '', fertilityEntry.mucus ?? '', fertilityEntry.flow ?? ''].filter(Boolean).join(' · ')
+    : 'No entry today';
+  return `<div class="home-heading"><p><time datetime="${today}">${displayDay}</time>${goalMode !== 'cycle' ? ` · <span>${escapeHtml(goalModes.find(([k]) => k === goalMode)?.[1] ?? '')}</span>` : ''}</p>${heading('Welcome' + name + '.')}</div>
     <div class="home-grid">
       ${cycleAtAGlance(image, state, today, paused)}
       <section class="surface check-in"><div class="section-top"><h2>Daily check-in</h2>${link('mood', paused ? 'View mood history' : 'Mood details', { glyph:'chevron' })}</div>
@@ -245,17 +297,23 @@ function home(image, state) {
         <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(checkIn.mood)} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">Energy ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">Stress ${checkIn.stress}/5</span>`}` : ''}</div>
       </section>
       ${renderTodayWeek(image, state, today)}
+      ${paused ? '' : `<section class="surface prose today-insight" aria-labelledby="daily-insight-heading">
+        <div class="section-top"><h2 id="daily-insight-heading">Daily insight</h2>${wellbeing?.score != null ? `<span class="estimate-tag">Well-being ${wellbeing.score}/100 · ${wellbeing.label}</span>` : ''}</div>
+        <p>${escapeHtml(dailyInsightCopy(state.analysis))}</p>
+      </section>`}
       <section class="today-logs" aria-label="Daily logs">
         ${todayLog(image, paused, 'symptoms', 'symptom-dialog', symptomCount ? 'Log another symptom' : 'Log symptom', symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : 'No entries today')}
         ${todayLog(image, paused, 'sleep', 'sleep-dialog', sleepEntry ? 'Edit sleep' : 'Log sleep', sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : 'No entry today')}
+        ${goalMode === 'pregnancy' ? '' : todayLog(image, paused, 'fertility', 'fertility-dialog', fertilityEntry ? 'Edit body signals' : 'Log body signals', fertilityStatus)}
       </section>
       <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}">${image('care/lumi', { decorative:true })}<div><h2>${paused ? 'AI Care history' : 'Ask Lumi'}</h2><p>${paused ? 'Read your previous conversations.' : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
     </div>`;
 }
 
 function todayLog(image, paused, href, action, label, status) {
-  const art = image('editorial/today-' + href, { className:'today-log-art', decorative:true, eager:true });
-  const content = `${art}<span><strong>${paused ? (href === 'sleep' ? 'Sleep history' : 'Symptom history') : label}</strong><span>${status}</span></span>`;
+  const art = href === 'fertility' ? icon('cycle') : image('editorial/today-' + href, { className:'today-log-art', decorative:true, eager:true });
+  const pausedLabel = href === 'sleep' ? 'Sleep history' : href === 'fertility' ? 'Body signal history' : 'Symptom history';
+  const content = `${art}<span><strong>${paused ? pausedLabel : label}</strong><span>${status}</span></span>`;
   const attributes = `class="surface today-log" data-log-kind="${href}"`;
   return paused ? `<a ${attributes} href="#/${href}">${content}</a>` : `<button ${attributes} type="button" data-action="${action}">${content}</button>`;
 }
@@ -266,22 +324,24 @@ function cycle(image, state) {
   const today = dateKey(new Date());
   const next = state.analysis?.cycle.next;
   const hasEstimate = next?.status === 'estimated';
+  const fertileWindow = state.analysis?.cycle?.estimatedPhase?.fertileWindow;
   const cells = monthDays(year, month).map(day => {
     if (day === null) return '<span aria-hidden="true"></span>';
     const date = dateKey(new Date(year, month, day));
     const logged = state.cycles.some(range => date === range.start || (completeRange(range) && range.start <= date && date <= range.end));
     const predicted = !logged && hasEstimate && next.from <= date && date <= next.to;
-    const kind = logged ? 'logged' : predicted ? 'predicted' : '';
-    const annotation = logged ? ', period logged' : predicted ? ', estimated period start window' : '';
+    const fertile = !logged && !predicted && fertileWindow && fertileWindow.from <= date && date <= fertileWindow.to;
+    const kind = logged ? 'logged' : predicted ? 'predicted' : fertile ? 'fertile' : '';
+    const annotation = logged ? ', period logged' : predicted ? ', estimated period start window' : fertile ? ', estimated fertile planning window' : '';
     return `<button type="button" data-date="${date}" aria-label="${day} ${title}${annotation}" aria-pressed="${state.selectedDate === date}" ${date === today ? 'aria-current="date"' : ''} class="${kind}">${day}${logged ? '<span></span>' : ''}</button>`;
   }).join('');
   return `${heading('Cycle tracker', 'Review your history and log period days.')}
     <div class="content-grid"><section class="surface calendar">
       <div class="calendar-title"><button class="icon-button" data-action="month-back" aria-label="Previous month">${icon('chevronBack')}</button><h2>${title}</h2><button class="icon-button" data-action="month-next" aria-label="Next month">${icon('chevron')}</button></div>
       <div class="calendar-grid" role="group" aria-label="${title}"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>${cells}</div>
-      <div class="calendar-key"><span><i class="today" aria-hidden="true"></i> Today</span><span><i class="logged" aria-hidden="true"></i> Logged period</span>${hasEstimate ? '<span><i class="predicted" aria-hidden="true"></i> Estimated start window</span>' : ''}</div>
+      <div class="calendar-key"><span><i class="today" aria-hidden="true"></i> Today</span><span><i class="logged" aria-hidden="true"></i> Logged period</span>${hasEstimate ? '<span><i class="predicted" aria-hidden="true"></i> Estimated start window</span>' : ''}${fertileWindow ? '<span><i class="fertile" aria-hidden="true"></i> Estimated fertile window</span>' : ''}</div>
       ${state.selectedDate ? `<div class="calendar-selection"><p>Selected date <strong>${state.selectedDate}</strong></p>${state.selectedDate <= today ? button('period-dialog', 'Open date log', { style: 'secondary' }) : ''}</div>` : ''}
-      ${button('period-dialog', 'Log period', { glyph: 'calendar' })}
+      <div class="actions">${button('period-dialog', 'Log period', { glyph: 'calendar' })}${link('fertility', 'Body signals & BBT', { style: 'secondary' })}</div>
     </section>
     <div class="stack"><section class="surface prose cycle-summary">${periodEstimate(state.analysis, true)}<p class="phase-today">${phaseLabel(state.analysis)}</p></section>
     <section class="surface phase-list"><h2>Learn about cycle phases</h2>${phases.map(([slug, name]) => `<a href="#/cycle-details?phase=${slug}">${image('cycle/' + slug, { decorative: true })}<span>${name}</span>${icon('right')}</a>`).join('')}</section></div></div>
@@ -331,6 +391,40 @@ function sleep(image, state) {
     <div class="content-grid"><section class="surface prose"><h2>Sleep history</h2>
     ${state.sleep.length ? `<ul class="entry-list">${state.sleep.map(entry => `<li><strong>${entry.date}</strong> <span>${Math.floor(entry.minutes / 60)} h ${entry.minutes % 60} min</span> <span>${entry.quality}</span></li>`).join('')}</ul>` : '<p>No sleep entries yet.</p>'}</section>
     <section class="surface detail-image">${image('wellness/sleep-recovery', { decorative: true })}</section></div>`;
+}
+
+function fertilityScreen(image, state) {
+  const entries = state.fertility ?? [];
+  const paused = state.account?.consent === false;
+  return `${heading('Body signals & fertility', 'Log basal body temperature (BBT), cervical mucus, LH tests, and flow.', paused ? '' : button('fertility-dialog', 'Log body signals', { glyph: 'plus' }))}
+    <div class="content-grid"><section class="surface prose"><h2>Recent body signal logs</h2>
+    ${entries.length ? `<ul class="entry-list">${entries.map(e => `<li><strong>${e.date}</strong> <span>${[e.bbt != null ? `${e.bbt}°C` : '', e.mucus ?? '', e.lh ? `LH: ${e.lh}` : '', e.flow ? `Flow: ${e.flow}` : ''].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : '<p>No body signal entries yet. Log BBT, cervical mucus, LH test strips, or flow intensity.</p>'}</section>
+    <section class="surface detail-image">${image('cycle/ovulatory', { decorative: true })}</section></div>`;
+}
+
+function partnerScreen(state, query) {
+  const token = query?.get('token');
+  if (token) {
+    const view = state.partnerView;
+    return `${heading('Partner summary', 'Read-only cycle overview shared by your partner.')}
+      <section class="surface prose">${!view || view.error ? `<p>${escapeHtml(view?.error ?? 'Loading partner summary…')}</p>` : `
+        <h2>${escapeHtml(view.name)}’s summary</h2>
+        <p><strong>Current phase:</strong> ${escapeHtml(view.phase ?? 'undetermined')}${view.cycleDay ? ` (Cycle day ${view.cycleDay})` : ''}</p>
+        ${view.nextEstimate ? `<p><strong>Estimated next period:</strong> ${formatDate(view.nextEstimate.from)} – ${formatDate(view.nextEstimate.to)}</p>` : ''}
+        ${view.fertileWindow ? `<p><strong>Estimated fertile window:</strong> ${formatDate(view.fertileWindow.from)} – ${formatDate(view.fertileWindow.to)}</p>` : ''}
+        ${view.pregnancy ? `<p><strong>Pregnancy:</strong> Week ${view.pregnancy.weeks} + ${view.pregnancy.days} days (Due ${formatDate(view.pregnancy.dueDate)})</p>` : ''}
+        <p class="analysis-note">${escapeHtml(view.disclaimer ?? '')}</p>
+      `}</section>`;
+  }
+  const active = state.account?.partnerShare?.active;
+  const paused = state.account?.consent === false;
+  return `${link('profile', 'Back to profile', { glyph: 'left' })}${heading('Partner share', 'Share a read-only cycle phase summary using a revocable link. Journal notes and raw symptoms are never shared.')}
+    <section class="surface prose">
+      <h2>Share status</h2>
+      <p>${active ? `Active link created on ${state.account.partnerShare.createdAt?.slice(0, 10) ?? ''}. You can rotate or revoke it anytime.` : 'No active partner share link.'}</p>
+      ${state.partnerShareToken ? `<p class="recovery-code"><code>${escapeHtml(location.origin + '/#/partner?token=' + state.partnerShareToken)}</code></p><p class="analysis-note">Copy this link now. For security, the full token is only shown once.</p>` : ''}
+      ${paused ? '<p class="analysis-note">Resume tracking consent in Privacy &amp; data before creating a share link.</p>' : `<div class="actions">${button('partner-share', active ? 'Rotate share link' : 'Create share link')}${active ? button('partner-revoke', 'Revoke link', { style: 'secondary' }) : ''}</div>`}
+    </section>`;
 }
 
 const insightFilters = {
@@ -491,10 +585,12 @@ export function renderInsightsContent(image, state) {
 function insights(image, state) {
   const { analysis } = state;
   const title = heading('Insights','Patterns from your own records.');
-  if (state.account?.consent === false || !analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count)) {
+  if (state.account?.consent === false || !analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count || analysis.fertility?.count)) {
     return title + empty(image,'empty-states/no-insights','No personal insights yet','Log a period or a wellness check-in to see your real history here.',link('cycle','Open cycle tracker',{ style:'secondary', glyph:'right' }));
   }
-  return `${title}<div data-insights-content>${renderInsightsContent(image,state)}</div><p class="insight-announcement" data-insight-announcement role="status"></p>`;
+  const fert = analysis.fertility;
+  const fertilityCard = fert?.count ? `<section class="surface prose"><h2>Body signals (last 30 days)</h2><p>${quantity(fert.count, 'logged day')} with body signal entries.</p><dl class="summary-list"><div><dt>Average BBT</dt><dd>${fert.averageBbt != null ? `${fert.averageBbt} °C` : '—'}</dd></div><div><dt>Latest LH / Mucus</dt><dd>${escapeHtml([fert.latestLh, fert.latestMucus].filter(Boolean).join(' · ') || '—')}</dd></div></dl>${link('fertility', 'View body signals', { glyph: 'right' })}</section>` : '';
+  return `${title}<div data-insights-content>${renderInsightsContent(image,state)}</div>${fertilityCard}<p class="insight-announcement" data-insight-announcement role="status"></p>`;
 }
 
 export const carePrompts = [
@@ -502,7 +598,18 @@ export const carePrompts = [
   ['Understand estimates', 'How do period estimates work?'],
   ['My saved records', 'Can you summarize my saved records?'],
   ['Prepare for a visit', 'How can I prepare for a doctor visit?'],
+  ['Cycle phases', 'What do cycle phases mean?'],
+  ['Log symptoms', 'How should I log period pain or symptoms?'],
 ];
+
+function visiblePromptIndices(state) {
+  const goal = state.account?.goalMode;
+  const phase = state.analysis?.cycle?.estimatedPhase?.phase;
+  if (goal === 'ttc') return [4, 1, 2, 3];
+  if (goal === 'pregnancy') return [3, 2, 5, 0];
+  if (phase === 'menstrual' || phase === 'luteal') return [5, 4, 2, 3];
+  return [0, 1, 2, 3];
+}
 
 function careTurn(turn, last, emblem) {
   const { reply } = turn;
@@ -529,7 +636,7 @@ function companion(image, state, query) {
   const waitingMascot = image('care/lumi', { className:'care-avatar', decorative:true, motion:'care/lumi-thinking' });
   return `${title}
     <section class="care-chat" aria-label="Conversation with Lumi">
-      ${!turns.length ? `<div class="care-empty" data-care-empty ${pending ? 'hidden' : ''}>${greetingButton('care-portrait')}<h2>Hi, I’m Lumi.</h2><p>${paused ? 'Your conversation will appear here.' : 'What would you like to understand about your cycle or wellness?'}</p>${paused ? '' : `<div class="care-prompts" aria-label="Suggested questions">${carePrompts.map(([text], i) => `<button class="action secondary" type="button" data-care-prompt="${i}">${text}${icon('chevron')}</button>`).join('')}</div>`}</div>` : ''}
+      ${!turns.length ? `<div class="care-empty" data-care-empty ${pending ? 'hidden' : ''}>${greetingButton('care-portrait')}<h2>Hi, I’m Lumi.</h2><p>${paused ? 'Your conversation will appear here.' : 'What would you like to understand about your cycle or wellness?'}</p>${paused ? '' : `<div class="care-prompts" aria-label="Suggested questions">${visiblePromptIndices(state).map(i => `<button class="action secondary" type="button" data-care-prompt="${i}">${carePrompts[i][0]}${icon('chevron')}</button>`).join('')}</div>`}</div>` : ''}
       <ol class="care-log" aria-label="Recent conversation">${turns.map((turn, i) => careTurn(turn, i === turns.length - 1, emblem)).join('')}
         <li class="care-turn" data-care-pending ${pending ? '' : 'hidden'}><div class="care-question"><p data-care-message>${escapeHtml(pending ?? '')}</p></div><div class="care-reply care-waiting">${waitingMascot}<p role="status" data-care-progress>${pending ? 'Lumi is preparing a reply…' : ''}</p></div></li>
       </ol>
@@ -615,6 +722,7 @@ function profile(state) {
   const initials = name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase();
   const links = [
     ['settings', 'Settings', 'settings'], ['privacy', 'Privacy &amp; data', 'shield'],
+    ['fertility', 'Body signals &amp; BBT', 'cycle'], ['partner', 'Partner share', 'heart'],
     ['report', 'Health report', 'download'], ['wellness', 'Wellness library', 'book'], ['sleep', 'Sleep tracker', 'moon'],
   ];
   return `${heading('Profile')}
@@ -659,9 +767,9 @@ export function renderScreen(route, image, state) {
     welcome: () => welcome(image), login: () => auth(image, false), register: () => auth(image, true), recovery: () => recovery(image),
     onboarding: () => onboarding(image, state), home: () => home(image, state),
     cycle: () => cycle(image, state), 'cycle-details': () => cycleDetail(image, route.query),
-    mood: () => mood(image, state), symptoms: () => symptomScreen(image, state), sleep: () => sleep(image, state), insights: () => insights(image, state),
+    mood: () => mood(image, state), symptoms: () => symptomScreen(image, state), sleep: () => sleep(image, state), fertility: () => fertilityScreen(image, state), insights: () => insights(image, state),
     companion: () => companion(image, state, route.query), report: () => report(image, state), wellness: () => library(image, route.query),
-    profile: () => profile(state), settings: () => settings(state), privacy: () => privacy(state),
+    profile: () => profile(state), settings: () => settings(state), privacy: () => privacy(state), partner: () => partnerScreen(state, route.query),
   };
   return screens[route.name]();
 }

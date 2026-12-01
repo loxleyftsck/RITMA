@@ -89,6 +89,46 @@ export const articles = [
     ],
     sources:[['National Institute of Mental Health · Caring for your mental health','https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health']],
   },
+  {
+    id:'bbt-and-cervical-mucus', category:'Hormones', image:'cycle/ovulatory',
+    title:'Understanding BBT and cervical mucus',
+    summary:'How basal body temperature and cervical fluid observations complement cycle dates.',
+    sections:[
+      ['Basal body temperature shifts', 'A small rise in resting morning temperature often occurs after ovulation due to progesterone. Measuring at a consistent wake time before getting out of bed helps make trends easier to read.'],
+      ['Cervical mucus changes', 'Cervical fluid often shifts from dry or sticky to clear and stretchy around ovulation. Combined with cycle dates, these observations offer personal context while still requiring clinical guidance for fertility care.'],
+    ],
+    sources:[['Office on Women’s Health · Ovulation and fertility','https://womenshealth.gov/pregnancy/you-get-pregnant/trying-conceive'],['ACOG · Fertility awareness methods','https://www.acog.org/womens-health/faqs/fertility-awareness-based-methods-of-family-planning']],
+  },
+  {
+    id:'pms-and-luteal-care', category:'Cycle basics', image:'cycle/luteal',
+    title:'Navigating PMS in the luteal phase',
+    summary:'Recognize premenstrual patterns like bloating, tender moods, and fatigue.',
+    sections:[
+      ['Notice recurring timing', 'Premenstrual symptoms typically appear in the days before bleeding starts and ease shortly after menstruation begins. Logging mood, energy, and physical symptoms helps distinguish cycle-linked patterns from other stressors.'],
+      ['When symptoms disrupt daily life', 'Gentle movement, steady sleep, and hydration can support everyday comfort. If mood changes or pain feel severe or interfere with work and relationships, discuss them with a healthcare professional.'],
+    ],
+    sources:[['Office on Women’s Health · Premenstrual syndrome (PMS)','https://womenshealth.gov/menstrual-cycle/premenstrual-syndrome'],['ACOG · Premenstrual syndrome','https://www.acog.org/womens-health/faqs/premenstrual-syndrome']],
+  },
+  {
+    id:'ttc-planning-basics', category:'Reproductive health', image:'editorial/floral-study',
+    title:'Preparing when trying to conceive',
+    summary:'Key steps for preconception health, folic acid, and tracking fertile days.',
+    sections:[
+      ['Preconception checkups', 'Planning ahead includes reviewing current medications, vaccinations, and chronic conditions with a clinician. Daily folic acid supplementation is widely recommended before conception and in early pregnancy.'],
+      ['Tracking without pressure', 'Using LH ovulation tests, cervical mucus, and cycle dates together can help identify likely fertile days. Remember that even with regular cycles, timing varies from month to month.'],
+    ],
+    sources:[['CDC · Planning for pregnancy','https://www.cdc.gov/pregnancy/about/index.html'],['ACOG · Good health before pregnancy','https://www.acog.org/womens-health/faqs/good-health-before-pregnancy-prepregnancy-care']],
+  },
+  {
+    id:'perimenopause-transitions', category:'Hormones', image:'cycle/follicular',
+    title:'Cycle shifts in perimenopause',
+    summary:'Why intervals, flow, and sleep can become less predictable during transition years.',
+    sections:[
+      ['Irregular intervals are common', 'During perimenopause, fluctuating reproductive hormones can make cycles shorter, longer, or occasionally skipped. Keeping a log of start dates and flow intensity creates a clear timeline for your doctor.'],
+      ['Supporting sleep and comfort', 'Night sweats, sleep disruption, and mood shifts can accompany hormonal transitions. Bring your Health Report summary to a clinician to explore tailored options.'],
+    ],
+    sources:[['Office on Women’s Health · Menopause basics','https://womenshealth.gov/menopause/menopause-basics'],['NIA · What is menopause?','https://www.nia.nih.gov/health/menopause/what-menopause']],
+  },
 ];
 
 export const categories = ['All', ...new Set(articles.map(article => article.category))];

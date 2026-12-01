@@ -1,12 +1,12 @@
 import { button, createImage, escapeHtml, field, icon } from './components.js';
-import { careDraft, carePrompts, dateKey, moodPortrait, moods, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
+import { careDraft, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
 const entryRoutes = new Set(['welcome', 'login', 'register', 'recovery', 'onboarding']);
-const relatives = { 'cycle-details': 'cycle', mood: 'home', symptoms: 'home', sleep: 'home', report: 'profile', settings: 'profile', privacy:'profile' };
+const relatives = { 'cycle-details': 'cycle', fertility: 'cycle', mood: 'home', symptoms: 'home', sleep: 'home', report: 'profile', settings: 'profile', privacy:'profile', partner:'profile' };
 let state = initialState();
 let image;
 let toastTimer;
@@ -17,9 +17,9 @@ let mascotPlayback = 0;
 function initialState() {
   const now = new Date();
   return {
-    step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], analysis: null, selectedDate: '',
+    step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], fertility: [], analysis: null, selectedDate: '',
     month: { year: now.getFullYear(), month: now.getMonth() }, care: { status:'idle', language:'en' },
-    report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false,
+    report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
   };
 }
 
@@ -74,11 +74,12 @@ function navigation(items, active) {
 function render(focusPage = false) {
   if (!image) return;
   const route = routeFromHash(location.hash);
-  if (!state.account && !entryRoutes.has(route.name)) {
+  const partnerToken = route.name === 'partner' ? route.query.get('token') : null;
+  if (!state.account && !entryRoutes.has(route.name) && !partnerToken) {
     location.replace('#/login');
     return;
   }
-  if (state.account && !state.account.onboarded && !entryRoutes.has(route.name) && route.name !== 'privacy') {
+  if (state.account && !state.account.onboarded && !entryRoutes.has(route.name) && route.name !== 'privacy' && !partnerToken) {
     state.step = 4;
     location.replace('#/onboarding');
     return;
@@ -90,7 +91,7 @@ function render(focusPage = false) {
   const content = renderScreen(route, image, state);
   const prompt = route.name === 'companion' && careDraft(route.query.get('prompt'));
   const active = relatives[route.name] ?? route.name;
-  const standalonePrivacy = route.name === 'privacy' && !state.account?.onboarded;
+  const standalonePrivacy = (route.name === 'privacy' && !state.account?.onboarded) || Boolean(partnerToken);
   if (entryRoutes.has(route.name) || standalonePrivacy) {
     app.innerHTML = `<main id="main" ${standalonePrivacy ? 'class="workspace"' : ''} tabindex="-1">${content}</main>`;
   } else {
@@ -104,6 +105,8 @@ function render(focusPage = false) {
       <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active)}</nav></div></div>`;
   }
   document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
+  const intervalScroll = document.querySelector('[data-interval-scroll]');
+  if (intervalScroll) intervalScroll.scrollLeft = intervalScroll.scrollWidth;
   const heading = document.querySelector('#page-title');
   document.title = route.name === 'welcome' ? 'LUNARA' : `${heading.textContent} | LUNARA`;
   if (focusPage) {
@@ -121,6 +124,14 @@ function render(focusPage = false) {
       history.replaceState(null, '', '#/companion');
       if (!state.care.pending) document.querySelector('[data-form="care"] textarea')?.focus();
     }
+  }
+  if (partnerToken && state.partnerTokenLoaded !== partnerToken) {
+    state.partnerTokenLoaded = partnerToken;
+    state.partnerView = null;
+    fetch('/api/partner/view?token=' + encodeURIComponent(partnerToken))
+      .then(async res => { const data = await res.json(); return res.ok ? data : { error: data.error ?? 'Unavailable' }; })
+      .catch(() => ({ error: 'Could not load partner summary.' }))
+      .then(view => { state.partnerView = view; if (routeFromHash(location.hash).query.get('token') === partnerToken) render(); });
   }
 }
 
@@ -172,6 +183,20 @@ function sleepModal(selectedDate) {
   dialog.dataset.weekEntry = String(Boolean(selectedDate));
 }
 
+function fertilityModal() {
+  const today = dateKey(new Date());
+  const existing = (state.fertility ?? []).find(entry => entry.date === today);
+  modal('Log body signals', `<form data-form="fertility" class="form-stack">
+    ${field('Date', 'date', 'date', `value="${today}" max="${today}" required`)}
+    ${field('Basal body temperature (°C, optional)', 'bbt', 'number', `step="0.01" min="34" max="42" value="${existing?.bbt ?? ''}" placeholder="e.g. 36.45"`)}
+    <div class="form-columns">
+      <label class="field"><span>Cervical mucus</span><select name="mucus"><option value="">Not logged</option>${mucusTypes.map(item => `<option ${existing?.mucus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
+      <label class="field"><span>LH ovulation test</span><select name="lh"><option value="">Not logged</option>${lhLevels.map(item => `<option ${existing?.lh === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
+    </div>
+    <label class="field"><span>Flow intensity</span><select name="flow"><option value="">Not logged</option>${flowLevels.map(item => `<option ${existing?.flow === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
+    <button class="action primary" type="submit">Save body signals</button></form>`);
+}
+
 function privacyModal(kind) {
   if (kind === 'consent') {
     const active = state.account.consent;
@@ -219,6 +244,7 @@ function applySnapshot(payload) {
   state.name = payload.user.name;
   state.reduceMotion = payload.user.reduceMotion;
   for (const key of ['cycles','moods','journal','symptoms','sleep']) state[key] = payload[key];
+  state.fertility = payload.fertility ?? [];
   state.analysis = payload.analysis;
   state.mood = state.moods.find(entry => entry.date === dateKey(new Date()))?.mood ?? '';
 }
@@ -300,6 +326,19 @@ const actions = {
   'sleep-dialog': () => sleepModal(),
   'week-symptom-dialog': control => symptomModal(control.dataset.weekDate),
   'week-sleep-dialog': control => sleepModal(control.dataset.weekDate),
+  'fertility-dialog': fertilityModal,
+  'partner-share': async () => {
+    const payload = await api('partner/share', {});
+    state.partnerShareToken = payload.partnerShareToken ?? '';
+    render();
+    notify('Partner share link created.');
+  },
+  'partner-revoke': async () => {
+    await api('partner/revoke', {});
+    state.partnerShareToken = '';
+    render();
+    notify('Partner share link revoked.');
+  },
   'privacy-consent-dialog': () => privacyModal('consent'),
   'privacy-export-dialog': () => privacyModal('export'),
   'privacy-delete-dialog': () => privacyModal('delete'),
@@ -560,6 +599,9 @@ dialog.addEventListener('invalid', event => {
 function preferences(data) {
   return {
     name: data.get('name') ?? state.name, tracking: data.get('tracking'),
+    goalMode: data.get('goalMode') ?? state.account?.goalMode ?? 'cycle',
+    pregnancyStart: data.get('pregnancyStart') || null,
+    reminderTime: data.get('reminderTime') || null,
     cycleLength: optionalNumber(data.get('cycleLength')), periodLength: optionalNumber(data.get('periodLength')),
     reduceMotion: data.has('motion'),
   };
@@ -681,6 +723,16 @@ const submit = {
     await api('sleep', { date: data.get('date'), minutes: Number(data.get('hours')) * 60 + Number(data.get('minutes')), quality: data.get('quality') });
     closeAndUpdate('sleep-dialog', 'Sleep saved.', selectSavedWeekDay(data.get('date')));
   },
+  async fertility(data) {
+    await api('fertility', {
+      date: data.get('date'),
+      bbt: data.get('bbt') ? Number(data.get('bbt')) : null,
+      mucus: data.get('mucus') || null,
+      lh: data.get('lh') || null,
+      flow: data.get('flow') || null,
+    });
+    closeAndUpdate('fertility-dialog', 'Body signals saved.');
+  },
   async care(data, form) {
     const care = state.care;
     const question = data.get('question').trim();
@@ -731,6 +783,34 @@ const submit = {
   },
 };
 
+document.addEventListener('change', event => {
+  const field = event.target;
+  const explorer = field.closest('[data-interval-explorer]');
+  if (!explorer) return;
+  const points = explorer.querySelector('[data-interval-points]');
+  const options = [...points.querySelectorAll('.interval-option')];
+  if (field.name === 'interval-range') {
+    const first = field.value === 'recent' ? options.length - 3 : 0;
+    options.forEach((option, index) => {
+      option.hidden = index < first;
+      option.firstElementChild.disabled = option.hidden;
+    });
+    points.style.setProperty('--count', options.length - first);
+  }
+  let selected = points.querySelector('input:checked:not(:disabled)');
+  if (!selected) {
+    selected = options.at(-1).firstElementChild;
+    selected.checked = true;
+  }
+  if (field.name === 'interval-range') {
+    const scroll = explorer.querySelector('[data-interval-scroll]');
+    scroll.scrollLeft = selected.closest('label').offsetLeft - scroll.clientWidth / 2;
+  }
+  explorer.querySelector('[data-interval-days]').textContent = selected.value;
+  explorer.querySelector('[data-interval-dates]').textContent = selected.dataset.dates;
+  explorer.querySelector('[data-interval-comparison]').textContent = selected.dataset.comparison;
+});
+
 document.addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
   const input = event.target.closest('[data-form="care"] textarea');
@@ -774,3 +854,7 @@ async function start() {
 }
 
 start();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}

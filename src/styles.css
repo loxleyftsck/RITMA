@@ -267,6 +267,7 @@ img { display: block; max-width: 100%; }
 .calendar-grid button[aria-current="date"] span { background: var(--paper); }
 .calendar-grid .predicted { border: 1px dashed var(--focus); color: var(--pressed); }
 .calendar-grid .predicted[aria-pressed="true"] { border-width: 2px; }
+.calendar-grid .fertile { background: #eef6f0; border: 1px dotted #4a8b62; color: #245337; }
 .calendar-key { display: flex; flex-wrap: wrap; gap: .45rem 1rem; margin-top: .75rem; color: var(--subtle); font-size: .84rem; }
 .calendar-key span { display: inline-flex; align-items: center; gap: .4rem; }
 .calendar-key i { width: .85rem; height: .85rem; border-radius: .2rem; }
@@ -274,6 +275,7 @@ img { display: block; max-width: 100%; }
 .calendar-key .logged { background: #fbd5e6; border: 1px solid var(--border); }
 .calendar-key .logged::after { content: ""; display: block; width: .23rem; aspect-ratio: 1; margin: .25rem auto 0; border-radius: 50%; background: var(--mauve); }
 .calendar-key .predicted { border: 1px dashed var(--focus); }
+.calendar-key .fertile { background: #eef6f0; border: 1px dotted #4a8b62; }
 .calendar-grid .logged span { position: absolute; bottom: .26rem; left: calc(50% - .15rem); width: .3rem; height: .3rem; border-radius: 50%; background: var(--mauve); }
 .calendar-selection { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: .8rem; }
 .cycle-summary { background: linear-gradient(145deg, #fffafd, #ffe8f2); }
@@ -585,5 +587,4 @@ dialog > p { margin-bottom: .75rem; }
   .story img { aspect-ratio: 16/9; }
   .story-feature img { aspect-ratio: 1.5; }
   .mood-card > h2 { text-align: center; }
-  .chart strong, .chart small { font-size: .69rem; }
 }

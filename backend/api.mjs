@@ -11,8 +11,15 @@ const sessionSeconds = 12 * 60 * 60;
 const idleMs = 30 * 60 * 1000;
 const authScrypt = { N:32768, r:8, p:3, maxmem:48 * 1024 * 1024 };
 const moods = ['Radiant', 'Calm', 'Tender', 'Tired', 'Low'];
-const symptoms = ['Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue'];
+const symptoms = [
+  'Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue',
+  'Backache', 'Breast Tenderness', 'Nausea', 'Cravings', 'Spotting', 'Digestive Shift', 'Exercise', 'Discharge',
+];
 const tracking = ['cycle', 'wellness', 'both'];
+const goalModes = ['cycle', 'ttc', 'pregnancy'];
+const mucusTypes = ['Dry', 'Sticky', 'Creamy', 'Watery', 'Egg-white'];
+const lhLevels = ['Negative', 'High', 'Peak'];
+const flowLevels = ['Spotting', 'Light', 'Medium', 'Heavy'];
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const sha = value => createHash('sha256').update(value).digest('hex');
 const saltFallback = '00000000000000000000000000000000';
@@ -204,20 +211,26 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       moods: db.prepare('SELECT date,mood,energy,stress FROM mood_logs WHERE user_id=? ORDER BY date DESC').all(userId),
       symptoms: db.prepare('SELECT name,severity,date,time FROM symptom_logs WHERE user_id=? ORDER BY date DESC,time DESC,rowid DESC').all(userId),
       sleep: db.prepare('SELECT date,minutes,quality FROM sleep_logs WHERE user_id=? ORDER BY date DESC').all(userId),
+      fertility: db.prepare('SELECT date,bbt,mucus,lh,flow FROM fertility_logs WHERE user_id=? ORDER BY date DESC').all(userId),
     };
   }
 
   function snapshot(user) {
+    const share = db.prepare('SELECT created_at AS createdAt FROM partner_shares WHERE user_id=?').get(user.id);
     const records = {
       user: {
         id: user.id, name: user.name, email: user.email, reduceMotion: Boolean(user.motion), tracking: user.tracking,
+        goalMode: user.goal_mode ?? 'cycle', pregnancyStart: user.pregnancy_start ?? null,
+        reminderTime: user.reminder_time ?? null,
         consent: Boolean(user.consent_at), onboarded: Boolean(user.onboarding_complete),
         cycleLength: user.cycle_length, periodLength: user.period_length,
+        partnerShare: share ? { active: true, createdAt: share.createdAt } : { active: false, createdAt: null },
       },
       ...trackingRecords(user.id),
       journal: db.prepare('SELECT note,date FROM journal_logs WHERE user_id=? ORDER BY date DESC,rowid DESC').all(user.id),
     };
-    return { ...records, analysis:user.consent_at ? analyzeHistory(records, localDay()) : null };
+    const analysisInput = { ...records, goalMode: records.user.goalMode, pregnancyStart: records.user.pregnancyStart };
+    return { ...records, analysis:user.consent_at ? analyzeHistory(analysisInput, localDay()) : null };
   }
 
   async function sendReport(response, user, token, body) {
@@ -365,15 +378,25 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
     '/api/preferences'(user, body) {
       const name = text(body.name, 'Display name', 1, 60);
       const mode = fromList(body.tracking, tracking, 'tracking preference');
+      const goalMode = body.goalMode === undefined ? (user.goal_mode ?? 'cycle') : fromList(body.goalMode, goalModes, 'goal mode');
+      const pregnancyStart = body.pregnancyStart === undefined
+        ? (user.pregnancy_start ?? null)
+        : (body.pregnancyStart === null || body.pregnancyStart === '' ? null : date(body.pregnancyStart));
+      const reminderTime = body.reminderTime === undefined
+        ? (user.reminder_time ?? null)
+        : (body.reminderTime === null || body.reminderTime === '' ? null : (() => {
+            validate(typeof body.reminderTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.reminderTime), 'Choose a valid reminder time.');
+            return body.reminderTime;
+          })());
       const cycleLength = number(body.cycleLength, 'Typical cycle length', 1, 365, true);
       const periodLength = number(body.periodLength, 'Typical period length', 1, 365, true);
       const complete = body.complete === true && !user.onboarding_complete;
       if (complete) validate(body.consent === true || Boolean(user.consent_at), 'Confirm consent before finishing setup.');
       const start = complete && body.lastPeriod ? date(body.lastPeriod) : null;
       transaction(db, () => {
-        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,cycle_length=?,period_length=?,
+        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,goal_mode=?,pregnancy_start=?,reminder_time=?,cycle_length=?,period_length=?,
           consent_at=coalesce(consent_at,?),onboarding_complete=max(onboarding_complete,?) WHERE id=?`)
-          .run(name, Number(body.reduceMotion === true), mode, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
+          .run(name, Number(body.reduceMotion === true), mode, goalMode, pregnancyStart, reminderTime, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
         if (complete && !user.consent_at) consent(user.id, 'granted');
         if (start && !user.onboarding_complete) {
           db.prepare("INSERT INTO cycles(user_id,start_date,end_date,source) VALUES(?,?,?,'start-only') ON CONFLICT(user_id,start_date) DO NOTHING").run(user.id, start, start);
@@ -425,6 +448,25 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       const quality = fromList(body.quality, ['Restful', 'Mixed', 'Poor'], 'sleep quality');
       db.prepare('INSERT INTO sleep_logs VALUES(?,?,?,?) ON CONFLICT(user_id,date) DO UPDATE SET minutes=excluded.minutes,quality=excluded.quality')
         .run(user.id, day, minutes, quality);
+    },
+    '/api/fertility'(user, body) {
+      const day = date(body.date);
+      const bbt = body.bbt === undefined || body.bbt === null || body.bbt === '' ? null : (() => {
+        const value = Number(body.bbt);
+        validate(Number.isFinite(value) && value >= 34 && value <= 42, 'Basal body temperature must be between 34.0 and 42.0 °C.');
+        return Math.round(value * 100) / 100;
+      })();
+      const mucus = body.mucus ? fromList(body.mucus, mucusTypes, 'cervical mucus') : null;
+      const lh = body.lh ? fromList(body.lh, lhLevels, 'LH test result') : null;
+      const flow = body.flow ? fromList(body.flow, flowLevels, 'flow intensity') : null;
+      validate(bbt !== null || mucus !== null || lh !== null || flow !== null, 'Record at least one fertility or flow observation.');
+      db.prepare(`INSERT INTO fertility_logs(user_id,date,bbt,mucus,lh,flow) VALUES(?,?,?,?,?,?)
+        ON CONFLICT(user_id,date) DO UPDATE SET bbt=coalesce(excluded.bbt,bbt),mucus=coalesce(excluded.mucus,mucus),lh=coalesce(excluded.lh,lh),flow=coalesce(excluded.flow,flow)`)
+        .run(user.id, day, bbt, mucus, lh, flow);
+    },
+    '/api/partner/revoke'(user) {
+      db.prepare('DELETE FROM partner_shares WHERE user_id=?').run(user.id);
+      audit('partner-share-revoke', 'success', user.id);
     },
   };
 
@@ -478,6 +520,28 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       if (path === '/api/session' && request.method === 'GET') {
         const user = session(token, true);
         reply(response, 200, user ? snapshot(user) : { user: null });
+        return;
+      }
+      if (path === '/api/partner/view' && request.method === 'GET') {
+        limit(response, 'partner-view:' + request.socket.remoteAddress, 30);
+        const raw = new URL(request.url, 'http://localhost').searchParams.get('token') ?? '';
+        validate(/^[A-Za-z0-9_-]{32,64}$/.test(raw), 'Invalid partner share link.');
+        const row = db.prepare(`SELECT u.id, u.name, u.goal_mode, u.pregnancy_start, u.consent_at, p.created_at
+          FROM partner_shares p JOIN users u ON p.user_id=u.id WHERE p.token=?`).get(sha(raw));
+        if (!row || !row.consent_at) throw new ClientError(404, 'Partner summary is unavailable or has been revoked.');
+        const records = trackingRecords(row.id);
+        const analysis = analyzeHistory({ cycles: records.cycles, goalMode: row.goal_mode ?? 'cycle', pregnancyStart: row.pregnancy_start ?? null }, localDay());
+        reply(response, 200, {
+          name: row.name,
+          sharedAt: row.created_at,
+          goalMode: row.goal_mode ?? 'cycle',
+          cycleDay: analysis.cycle.estimatedPhase.cycleDay,
+          phase: analysis.cycle.estimatedPhase.phase,
+          fertileWindow: (row.goal_mode === 'ttc') ? analysis.cycle.estimatedPhase.fertileWindow : null,
+          nextEstimate: analysis.cycle.next.status === 'estimated' ? { from: analysis.cycle.next.from, to: analysis.cycle.next.to } : null,
+          pregnancy: analysis.pregnancy,
+          disclaimer: analysis.cycle.estimatedPhase.disclaimer,
+        });
         return;
       }
       if (path === '/api/companion' && request.method === 'GET') {
@@ -534,6 +598,17 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         const data = path === '/api/companion' ? await sendCare(user, body, token, response) : clearCare(user, body);
         if (path === '/api/companion/clear') audit('conversation-clear', 'success', user.id);
         reply(response, 200, data);
+        return;
+      }
+      if (path === '/api/partner/share') {
+        if (!user.consent_at) throw new ClientError(403, 'Tracking consent is paused. Resume it before sharing.');
+        if (!user.onboarding_complete) throw new ClientError(403, 'Complete tracking setup before sharing.');
+        const raw = randomBytes(24).toString('base64url');
+        const createdAt = new Date(now()).toISOString();
+        db.prepare('INSERT INTO partner_shares(user_id,token,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET token=excluded.token,created_at=excluded.created_at')
+          .run(user.id, sha(raw), createdAt);
+        audit('partner-share-create', 'success', user.id);
+        reply(response, 200, { ...snapshot(byEmail.get(user.email)), partnerShareToken: raw });
         return;
       }
       const action = Object.hasOwn(write, path) ? write[path] : null;

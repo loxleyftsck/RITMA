@@ -1,0 +1,16 @@
+{
+  "name": "LUNARA — Cycle & Wellness",
+  "short_name": "LUNARA",
+  "description": "Private local cycle, fertility, and wellness tracking.",
+  "start_url": "/#/home",
+  "display": "standalone",
+  "background_color": "#fff3f7",
+  "theme_color": "#fff3f7",
+  "icons": [
+    {
+      "src": "/assets/brand/logo-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
