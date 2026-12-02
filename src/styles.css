@@ -80,7 +80,7 @@ img { display: block; max-width: 100%; }
 .skip:focus { transform: none; }
 .actions, .filters, .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .action, .icon-button { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; gap: .5rem; padding: .65rem 1.05rem; border: 1px solid var(--clear); border-radius: 999px; font-weight: 650; line-height: 1.2; text-align: center; }
-.primary { color: var(--paper); background: linear-gradient(110deg, #a93667, var(--mauve)); }
+.primary { color: var(--paper); background-color: var(--mauve); background-image: linear-gradient(110deg, #a93667, var(--mauve)); }
 .action, .icon-button, .choice, .wheel-node { transition: background-color var(--motion-hover) ease, border-color var(--motion-hover) ease, color var(--motion-hover) ease, box-shadow var(--motion-hover) ease; }
 .reduce-motion :is(.action, .icon-button, .choice, .wheel-node, .desktop-nav a, .mobile-nav a) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -119,7 +119,7 @@ img { display: block; max-width: 100%; }
   }
 }
 .action.is-success { box-shadow: 0 0 0 3px #285b4826; }
-.primary:hover, .primary:active { background: var(--pressed); }
+.primary:hover, .primary:active { background-color: var(--pressed); background-image: linear-gradient(110deg, #8b2852, var(--pressed)); }
 .danger { color: var(--paper); background: var(--danger); }
 .danger:hover, .danger:active { background: var(--danger-hover); }
 .secondary, .icon-button { color: var(--mauve); background: var(--paper); border-color: var(--border); }
@@ -975,7 +975,7 @@ dialog > p { margin-bottom: .75rem; }
   .welcome-message p { color: var(--subtle); margin: .55rem auto 1.1rem; font-size: .9rem; }
   .welcome-message .actions { display: grid; width: min(100%, 24rem); margin-inline: auto; gap: .55rem; }
   .welcome-message .welcome-lang { display: inline-flex; justify-content: center; width: auto; }
-  .welcome-message .primary { color: var(--paper); background: linear-gradient(110deg, #a93667, var(--mauve)); }
+  .welcome-message .primary { color: var(--paper); background-color: var(--mauve); background-image: linear-gradient(110deg, #a93667, var(--mauve)); }
   .welcome-message .secondary { color: var(--mauve); background: var(--paper); border-color: var(--border); }
   .welcome-pillars { padding-inline: 1.15rem; }
   .entry { align-content: start; }
