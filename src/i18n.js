@@ -215,6 +215,13 @@ const id = {
   'Meds taken / missed': 'Obat diminum / terlewat',
   'Cycle history': 'Riwayat siklus',
   'Wellness over 30 days': 'Kesehatan 30 hari terakhir',
+  'Highlights': 'Sorotan utama',
+  'Private cycle clarity': 'Kejelasan siklus pribadi',
+  'Log period dates, cycle notes, and body signals on your own local device without tracking ads.': 'Catat tanggal haid, catatan siklus, dan sinyal tubuh di perangkat Anda tanpa iklan pelacak.',
+  'Mood & body context': 'Konteks suasana hati & tubuh',
+  'Record daily check-ins, energy, stress, sleep, and symptoms at a pace that feels supportive.': 'Catat check-in harian, energi, stres, tidur, dan gejala sesuai ritme Anda sendiri.',
+  'Honest science guidance': 'Panduan sains yang jujur',
+  'Forecast windows appear only when saved intervals support them, alongside Lumi AI Care education.': 'Perkiraan muncul hanya bila riwayat Anda mencukupi, disertai edukasi Lumi AI Care.',
 };
 
 export function t(text, lang = 'en') {

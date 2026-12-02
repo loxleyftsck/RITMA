@@ -1,6 +1,11 @@
 import { button, createImage, escapeHtml, field, icon } from './components.js';
 import { parseHealthImport } from './health-import.js';
 import { languageOf, t } from './i18n.js';
+import {
+  MOTION_TOKENS, attachHeroParallax, closeDialogAnimated, directionalSlide,
+  fadeThrough, fadeUp, isMobileViewport, isMotionAllowed, modalEnter,
+  observeReveals, runAnimation, staggerReveal, successState, toastEnter,
+} from './motion.js';
 import { reminderDue } from './reminders.js';
 import { careDraft, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
@@ -16,6 +21,8 @@ let toastTimer;
 let pendingWrite = false;
 const activeMotion = new WeakMap();
 let mascotPlayback = 0;
+let cleanupParallax = null;
+let cleanupReveals = null;
 
 function savedLanguage() {
   try { return localStorage.getItem('lunara-language') === 'id' ? 'id' : 'en'; } catch { return 'en'; }
@@ -44,15 +51,19 @@ function initialState() {
   };
 }
 
-function notify(message) {
+function notify(message, tone = 'success') {
   clearTimeout(toastTimer);
+  toast.dataset.tone = tone;
   toast.textContent = t(message, languageOf(state));
-  reveal(toast, { y:6, duration:170 });
-  toastTimer = setTimeout(() => { toast.textContent = ''; }, 3500);
+  toastEnter(toast, { reduceMotion: state.reduceMotion });
+  toastTimer = setTimeout(() => {
+    toast.textContent = '';
+    delete toast.dataset.tone;
+  }, 3500);
 }
 
 function motionAllowed() {
-  return !state.reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return isMotionAllowed(state.reduceMotion);
 }
 
 function playMotion(element, frames, duration) {
@@ -94,6 +105,10 @@ function navigation(items, active, lang = 'en') {
 
 function render(focusPage = false) {
   if (!image) return;
+  cleanupParallax?.();
+  cleanupParallax = null;
+  cleanupReveals?.();
+  cleanupReveals = null;
   const lang = languageOf(state);
   document.documentElement.lang = lang;
   const route = routeFromHash(location.hash);
@@ -128,6 +143,7 @@ function render(focusPage = false) {
   const content = renderScreen(route, image, state);
   const prompt = route.name === 'companion' && careDraft(route.query.get('prompt'));
   const active = relatives[route.name] ?? route.name;
+  const desktopActive = ['report', 'wellness'].includes(route.name) ? '' : active;
   const standalonePrivacy = (route.name === 'privacy' && !state.account?.onboarded) || Boolean(partnerToken);
   if (entryRoutes.has(route.name) || standalonePrivacy) {
     app.innerHTML = `<main id="main" ${standalonePrivacy ? 'class="workspace"' : ''} tabindex="-1">${content}</main>`;
@@ -135,7 +151,7 @@ function render(focusPage = false) {
     const lockBtn = state.account?.hasPin ? `<button type="button" class="icon-button" data-action="lock-app" aria-label="${escapeHtml(t('Lock app', lang))}">${icon('shield')}</button>` : '';
     app.innerHTML = `<div class="app-layout"><aside class="rail">
       <a href="#/home" class="rail-logo">${image('brand/logo-primary', { eager: true })}</a>
-      <nav class="desktop-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav>
+      <nav class="desktop-nav" aria-label="Main">${navigation(primaryNav, desktopActive, lang)}</nav>
       <nav class="desktop-nav supporting" aria-label="Library and records">${navigation([['wellness','Wellness library','book'],['report','Health report','note']], route.name, lang)}</nav>
     </aside><div class="shell">
       <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions">${lockBtn}<button type="button" class="icon-button" data-action="toggle-language" aria-label="Switch language">${lang.toUpperCase()}</button><a href="#/wellness" class="icon-button" aria-label="${escapeHtml(t('Wellness library', lang))}">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="${escapeHtml(t('Settings', lang))}">${icon('settings')}</a></div></header>
@@ -147,10 +163,47 @@ function render(focusPage = false) {
   if (intervalScroll) intervalScroll.scrollLeft = intervalScroll.scrollWidth;
   const heading = document.querySelector('#page-title');
   document.title = route.name === 'welcome' ? 'LUNARA' : `${heading.textContent} | LUNARA`;
+  if (route.name === 'welcome') {
+    const stage = document.querySelector('[data-welcome-stage]');
+    const heroFrame = document.querySelector('[data-hero-parallax]');
+    if (focusPage || !document.documentElement.dataset.welcomeChoreographed) {
+      document.documentElement.dataset.welcomeChoreographed = '1';
+      fadeUp(document.querySelector('.welcome-brand'), { y: 8, duration: MOTION_TOKENS.card, reduceMotion: state.reduceMotion });
+      staggerReveal(document.querySelectorAll('.headline-line'), { y: 14, duration: 280, stagger: 70, baseDelay: 40, reduceMotion: state.reduceMotion });
+      fadeUp(document.querySelector('.welcome-lead'), { y: 8, duration: 240, delay: 140, reduceMotion: state.reduceMotion });
+      fadeUp(document.querySelector('.welcome-ctas'), { y: 8, duration: 240, delay: 190, reduceMotion: state.reduceMotion });
+      runAnimation(
+        heroFrame,
+        [
+          { opacity: 0.72, transform: 'scale(1.04)', clipPath: 'inset(3% 0 3% 0 round 1.2rem)' },
+          { opacity: 1, transform: 'scale(1)', clipPath: 'inset(0% 0 0% 0 round 0px)' },
+        ],
+        { duration: 520, easing: MOTION_TOKENS.easeStandard, reduceMotion: state.reduceMotion, reducedKeyframes: [{ opacity: 0.85 }, { opacity: 1 }] },
+      );
+    }
+    cleanupParallax = attachHeroParallax(stage, heroFrame, { range: 6, reduceMotion: state.reduceMotion });
+    cleanupReveals = observeReveals(app, { reduceMotion: state.reduceMotion });
+  } else {
+    delete document.documentElement.dataset.welcomeChoreographed;
+  }
   if (focusPage) {
     window.scrollTo(0, 0);
     heading.focus({ preventScroll: true });
+    if (route.name !== 'welcome') {
+      const target = document.querySelector('.workspace') ?? document.querySelector('#main > *');
+      fadeThrough(target, {
+        duration: isMobileViewport() ? MOTION_TOKENS.routeMobile : MOTION_TOKENS.routeDesktop,
+        reduceMotion: state.reduceMotion,
+      });
+    }
     if (route.name === 'insights') revealInsightsCrescent();
+    if (route.name === 'fertility') {
+      const chartLine = document.querySelector('.bbt-line');
+      if (chartLine) fadeThrough(chartLine, { duration: 360, reduceMotion: state.reduceMotion });
+    }
+    if (route.name === 'home') {
+      fadeUp(document.querySelector('.cycle-estimate'), { y: 6, duration: 230, reduceMotion: state.reduceMotion });
+    }
     if (route.name === 'companion' && !prompt) document.querySelector('#latest-answer')?.scrollIntoView({ block:'start' });
   }
   const timeline = document.querySelector('.insight-timeline');
@@ -175,10 +228,12 @@ function render(focusPage = false) {
 
 function modal(title, content, art = '') {
   delete dialog.dataset.weekEntry;
+  dialog.removeAttribute('data-closing');
   const heading = `<h2 id="dialog-title">${title}</h2>`;
   const label = art ? `<div class="modal-log-heading">${image(art, { className:'modal-log-art', decorative:true, eager:true })}${heading}</div>` : heading;
   dialog.innerHTML = `<div class="modal-title">${label}<button class="icon-button" data-action="close-dialog" aria-label="Close dialog">${icon('close')}</button></div><p class="form-error" role="alert"></p>${content}`;
   dialog.showModal();
+  modalEnter(dialog, { reduceMotion: state.reduceMotion });
   const illustration = dialog.querySelector('.modal-log-art');
   if (illustration && motionAllowed()) {
     illustration.decode().then(() => {
@@ -208,7 +263,7 @@ function localTime() {
 function symptomModal(selectedDate) {
   const time = localTime();
   const quick = routeFromHash(location.hash).name === 'home';
-  modal('Log a symptom', symptomForm({ today:dateKey(now), time, quick, selectedDate }), 'editorial/today-symptoms');
+  modal('Log a symptom', symptomForm({ today:dateKey(new Date()), time, quick, selectedDate }), 'editorial/today-symptoms');
   dialog.dataset.weekEntry = String(Boolean(selectedDate));
 }
 
@@ -339,16 +394,24 @@ function onboardingNext(skip = false) {
   revealOnboarding(1);
 }
 
-function revealOnboarding(direction) {
+function onboardingJump(targetStep) {
+  if (!Number.isInteger(targetStep) || targetStep < 0 || targetStep > 3 || targetStep === state.step) return;
+  const direction = targetStep > state.step ? 1 : -1;
+  state.step = targetStep;
+  revealOnboarding(direction, `[data-action="onboard-step"][data-step="${targetStep}"]`);
+}
+
+function revealOnboarding(direction, focusSelector = '') {
   render(true);
-  reveal(document.querySelector('.entry-art'), { x:direction * 10, duration:220 });
-  reveal(document.querySelector('.entry-copy .page-heading'), { x:direction * 6, duration:195 });
+  if (focusSelector) document.querySelector(focusSelector)?.focus({ preventScroll: true });
+  directionalSlide(document.querySelector('[data-onboarding-medallion]'), direction, { x: 14, duration: MOTION_TOKENS.card, reduceMotion: state.reduceMotion });
+  fadeThrough(document.querySelector('.entry-copy .page-heading'), { duration: 210, reduceMotion: state.reduceMotion });
 }
 
 function showRecoveryCode(code, route) {
   modal('Save your recovery code', `<p>You’ll need this code if you forget your password. Save it somewhere private.</p>
     <p class="recovery-code"><code>${escapeHtml(code)}</code></p>
-    <button class="action primary" type="button" data-action="close-dialog">I’ve saved it</button>`);
+    <button class="action primary" type="button" data-action="close-dialog">I’ve saved it</button>`, 'editorial/log-success');
   dialog.addEventListener('close', () => {
     location.hash = '/' + route;
     render(true);
@@ -369,6 +432,16 @@ const actions = {
   'onboard-next': () => onboardingNext(),
   'onboard-skip': () => onboardingNext(true),
   'onboard-back': () => { state.step--; revealOnboarding(-1); },
+  'onboard-step': control => onboardingJump(Number(control.dataset.step)),
+  'toggle-password': control => {
+    const input = control.closest('.password-field')?.querySelector('input');
+    if (!input) return;
+    const showing = input.type === 'text';
+    input.type = showing ? 'password' : 'text';
+    control.setAttribute('aria-pressed', String(!showing));
+    control.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    control.innerHTML = icon(showing ? 'eye' : 'eye-off');
+  },
   'month-back': () => shiftMonth(-1),
   'month-next': () => shiftMonth(1),
   'period-dialog': () => periodModal(),
@@ -496,7 +569,7 @@ const actions = {
     updateCare(care, data);
     notify('Conversation cleared.');
   },
-  'close-dialog': () => dialog.close(),
+  'close-dialog': () => closeDialogAnimated(dialog),
   'remove-period': async () => {
     await api('period/remove', { start: dialog.querySelector('[name="previous"]').value });
     closeAndUpdate(currentPeriodAction(), 'Period removed.');
@@ -579,20 +652,34 @@ function showSavedMood(control) {
   }
 }
 
-async function write(task, control) {
+async function write(task, control, form = null) {
   if (pendingWrite) return;
   pendingWrite = true;
-  const alert = dialog.open ? dialog.querySelector('.form-error') : null;
+  const activeForm = form ?? control?.closest?.('form') ?? null;
+  const alert = dialog.open ? dialog.querySelector('.form-error') : activeForm?.querySelector('.form-error');
   if (alert) alert.textContent = '';
-  if (control) control.disabled = true;
+  if (control) {
+    control.disabled = true;
+    control.classList?.add('is-loading');
+    control.setAttribute?.('aria-busy', 'true');
+  }
   try {
     await task();
+    if (control?.isConnected) successState(control, { reduceMotion: state.reduceMotion });
   } catch (error) {
     const message = error.message === 'Failed to fetch' ? 'Could not reach LUNARA. Try again.' : error.message;
-    if (dialog.open && alert?.isConnected) alert.textContent = message;
-    else notify(message);
+    if (alert?.isConnected) {
+      alert.textContent = message;
+      fadeUp(alert, { y: 4, duration: 180, reduceMotion: state.reduceMotion });
+    } else {
+      notify(message, 'error');
+    }
   } finally {
-    if (control) control.disabled = false;
+    if (control) {
+      control.disabled = false;
+      control.classList?.remove('is-loading');
+      control.removeAttribute?.('aria-busy');
+    }
     pendingWrite = false;
   }
 }
@@ -723,7 +810,8 @@ document.addEventListener('click', event => {
 });
 
 dialog.addEventListener('cancel', event => {
-  if (pendingWrite) event.preventDefault();
+  event.preventDefault();
+  if (!pendingWrite) closeDialogAnimated(dialog);
 });
 
 dialog.addEventListener('change', event => {
@@ -1038,14 +1126,105 @@ document.addEventListener('keydown', event => {
   if (!pendingWrite && input.value.trim()) input.form.requestSubmit(input.form.querySelector('[type="submit"]'));
 });
 
+function evaluatePasswordStrength(value) {
+  const text = String(value ?? '');
+  if (!text) return { level: 'empty', label: 'Minimum 10 characters' };
+  if (text.length < 10) return { level: 'weak', label: `Too short (${text.length}/10)` };
+  let score = 1;
+  if (/[a-z]/.test(text) && /[A-Z]/.test(text)) score++;
+  if (/\d/.test(text)) score++;
+  if (/[^a-zA-Z0-9\s]/.test(text) || text.length >= 14) score++;
+  if (score <= 1) return { level: 'fair', label: 'Fair — add uppercase, digits, or symbols' };
+  if (score <= 3) return { level: 'good', label: 'Good password' };
+  return { level: 'strong', label: 'Strong password' };
+}
+
+function updatePasswordStrength(input) {
+  const meter = input.closest('[data-field-group]')?.querySelector('[data-password-strength]');
+  if (!meter) return;
+  const { level, label } = evaluatePasswordStrength(input.value);
+  meter.dataset.level = level;
+  const caption = meter.querySelector('.strength-label');
+  if (caption) caption.textContent = label;
+}
+
+function validateAuthField(input, { showError = true } = {}) {
+  const name = input.name;
+  const value = input.value;
+  let error = '';
+  if (name === 'name' && !value.trim()) {
+    error = 'Enter your name.';
+  } else if (name === 'email') {
+    const trimmed = value.trim();
+    if (!trimmed) error = 'Enter your email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) error = 'Enter a valid email address.';
+  } else if (name === 'recoveryCode' && !value.trim()) {
+    error = 'Enter your recovery code.';
+  } else if (name === 'password') {
+    if (!value) error = 'Enter a password.';
+    else if (value.length < 10) error = 'Password must be at least 10 characters.';
+  }
+  const group = input.closest('[data-field-group]');
+  const hint = group?.querySelector(`[data-field-error="${name}"]`);
+  const valid = !error && Boolean(value.trim() || (name === 'password' && value.length >= 10));
+  input.classList.toggle('is-valid', valid);
+  if (showError || input.dataset.touched === 'true') {
+    input.setAttribute('aria-invalid', error ? 'true' : 'false');
+    if (hint) hint.textContent = error;
+  } else if (!error) {
+    input.setAttribute('aria-invalid', 'false');
+    if (hint) hint.textContent = '';
+  }
+  return error;
+}
+
+function validateAuthForm(form) {
+  const formAlert = form.querySelector('.form-error');
+  if (formAlert) formAlert.textContent = '';
+  let firstInvalid = null;
+  for (const input of form.querySelectorAll('input[name]')) {
+    input.dataset.touched = 'true';
+    const message = validateAuthField(input, { showError: true });
+    if (message && !firstInvalid) firstInvalid = input;
+  }
+  if (firstInvalid) {
+    if (formAlert) formAlert.textContent = 'Check the highlighted fields above.';
+    firstInvalid.focus();
+    return false;
+  }
+  return true;
+}
+
+document.addEventListener('input', event => {
+  const input = event.target;
+  const form = input?.closest?.('[data-form="register"], [data-form="login"], [data-form="recover"]');
+  if (!form || !(input instanceof HTMLInputElement)) return;
+  const formAlert = form.querySelector('.form-error');
+  if (formAlert) formAlert.textContent = '';
+  if (input.name === 'password') updatePasswordStrength(input);
+  validateAuthField(input, { showError: input.dataset.touched === 'true' });
+});
+
+document.addEventListener('blur', event => {
+  const input = event.target;
+  const form = input?.closest?.('[data-form="register"], [data-form="login"], [data-form="recover"]');
+  if (!form || !(input instanceof HTMLInputElement)) return;
+  if (input.value || input.dataset.touched === 'true') {
+    input.dataset.touched = 'true';
+    validateAuthField(input, { showError: true });
+  }
+}, true);
+
 document.addEventListener('submit', event => {
   if (!event.target.dataset.form) return;
   event.preventDefault();
-  const handler = submit[event.target.dataset.form];
+  const formName = event.target.dataset.form;
+  if (['register', 'login', 'recover'].includes(formName) && !validateAuthForm(event.target)) return;
+  const handler = submit[formName];
   if (handler) {
     const data = new FormData(event.target);
     if (event.submitter?.name === 'intent') data.set('intent', event.submitter.value);
-    write(() => handler(data, event.target), event.submitter);
+    write(() => handler(data, event.target), event.submitter ?? event.target.querySelector('[type="submit"]'), event.target);
   }
 });
 

@@ -638,6 +638,51 @@
     "status": "ImageGen · integrated locally"
   },
   {
+    "id": "editorial/register-portrait",
+    "src": "/assets/editorial/register-portrait.webp",
+    "width": 960,
+    "height": 1280,
+    "format": "webp",
+    "alt": "Frosted blush carafe, ivory vessel, and a single peony resting on warm sunlit linen",
+    "usage": "Registration split-screen editorial portrait",
+    "focalPoint": [
+      0.5,
+      0.58
+    ],
+    "transparency": false,
+    "status": "ImageGen · optimized and integrated locally"
+  },
+  {
+    "id": "editorial/ambient-petals",
+    "src": "/assets/editorial/ambient-petals.webp",
+    "width": 900,
+    "height": 900,
+    "format": "webp",
+    "alt": "",
+    "usage": "Decorative translucent rose chiffon ribbon and botanical petals for Welcome ambient depth",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": false,
+    "status": "ImageGen · optimized and integrated locally"
+  },
+  {
+    "id": "editorial/log-success",
+    "src": "/assets/editorial/log-success.svg",
+    "width": 128,
+    "height": 128,
+    "format": "svg",
+    "alt": "Confirmed botanical leaf and check emblem",
+    "usage": "Account creation confirmation and health logging success state",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "Vector-authored · integrated locally"
+  },
+  {
     "id": "mood/radiant",
     "src": "/assets/mood/radiant.webp",
     "width": 256,

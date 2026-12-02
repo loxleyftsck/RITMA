@@ -1,4 +1,4 @@
-import { button, empty, escapeHtml, field, heading, icon, link } from './components.js';
+import { button, empty, escapeHtml, field, fieldGroup, heading, icon, link, passwordField } from './components.js';
 import { languageOf, t } from './i18n.js';
 import { pregnancyChecklist } from './pregnancy-data.js';
 import { buildReport, defaultReportRange, reportSections } from './report-data.js';
@@ -57,10 +57,10 @@ export const medCategories = [
 ];
 export const presetTags = ['Caffeine', 'Workout', 'Travel', 'Alcohol', 'Stressful day', 'Well hydrated'];
 const steps = [
-  ['cycle-awareness', 'Meet your rhythm.', 'See your logs in one place and learn the language of your cycle.'],
-  ['emotional-wellness', 'Make room for how you feel.', 'Check in when it feels helpful and notice what changes over time.'],
-  ['personal-insights', 'Reflect on your own patterns.', 'Explore the information you choose to share with yourself.'],
-  ['self-care', 'Move at your own pace.', 'Choose what to track, and come back whenever you’re ready.'],
+  ['menstrual', 'Menstrual', 'Meet your rhythm.', 'Track bleeding days and personal context in one calm space. Every cycle moves at its own pace, regular or changing.'],
+  ['follicular', 'Follicular', 'Make room for how you feel.', 'Check in with mood, energy, and rest across changing weeks, without assuming a fixed monthly schedule.'],
+  ['ovulatory', 'Ovulatory', 'Reflect on your own patterns.', 'Explore body signals and observations over time. LUNARA never assumes ovulation occurs on a set calendar day.'],
+  ['luteal', 'Luteal', 'Move at your own pace.', 'Choose what you want to record, adjust or pause anytime, and keep your health records private on this device.'],
 ];
 
 export function routeFromHash(hash) {
@@ -145,43 +145,67 @@ function dailyInsightCopy(analysis, lang = 'en') {
 
 function welcome(image, state) {
   const lang = languageOf(state);
-  return `<div class="welcome"><div class="welcome-inner">
+  const pillars = [
+    ['cycle', t('Private cycle clarity', lang), t('Log period dates, cycle notes, and body signals on your own local device without tracking ads.', lang)],
+    ['heart', t('Mood & body context', lang), t('Record daily check-ins, energy, stress, sleep, and symptoms at a pace that feels supportive.', lang)],
+    ['care', t('Honest science guidance', lang), t('Forecast windows appear only when saved intervals support them, alongside Lumi AI Care education.', lang)],
+  ];
+  return `<div class="welcome"><div class="welcome-inner" data-welcome-stage>
     <div class="welcome-copy">
-      ${image('brand/logo-primary', { className: 'welcome-logo', eager: true })}
-      <div class="welcome-message"><h1 id="page-title" tabindex="-1">${t('Understand your body.', lang)}<br>${t('Own your rhythm.', lang)}</h1>
-      ${image('brand/logo-dark', { className: 'welcome-mobile-logo', eager: true })}
-      <p>${t('A space for cycle awareness, check-ins and everyday care.', lang)}</p>
-      <div class="actions">${link('onboarding', t('Get started', lang), { style: 'primary', glyph: 'right' })}${link('login', t('Sign in', lang), { style: 'secondary' })}</div>
-      <div class="actions" role="group" aria-label="Language"><button type="button" class="action ${lang === 'en' ? 'primary' : 'secondary'}" data-action="set-language" data-language="en">EN</button><button type="button" class="action ${lang === 'id' ? 'primary' : 'secondary'}" data-action="set-language" data-language="id">ID</button></div></div>
+      <div class="welcome-brand">${image('brand/logo-primary', { className: 'welcome-logo', eager: true })}</div>
+      <div class="welcome-message">
+        <h1 id="page-title" tabindex="-1"><span class="headline-line">${t('Understand your body.', lang)}</span> <span class="headline-line">${t('Own your rhythm.', lang)}</span></h1>
+        ${image('brand/logo-dark', { className: 'welcome-mobile-logo', eager: true })}
+        <p class="welcome-lead">${t('A space for cycle awareness, check-ins and everyday care.', lang)}</p>
+        <div class="actions welcome-ctas">${link('onboarding', t('Get started', lang), { style: 'primary', glyph: 'right' })}${link('login', t('Sign in', lang), { style: 'secondary' })}</div>
+        <div class="actions welcome-lang" role="group" aria-label="Language"><button type="button" class="action ${lang === 'en' ? 'primary' : 'secondary'}" data-action="set-language" data-language="en">EN</button><button type="button" class="action ${lang === 'id' ? 'primary' : 'secondary'}" data-action="set-language" data-language="id">ID</button></div>
+      </div>
     </div>
-    <div class="welcome-art">${image('editorial/welcome-portrait', { eager: true })}</div>
-  </div></div>`;
+    <div class="welcome-art">
+      <div class="welcome-ambient" aria-hidden="true">
+        <div class="welcome-ambient-layer welcome-ambient-layer--a">${image('editorial/ambient-petals', { eager: false, decorative: true })}</div>
+        <div class="welcome-ambient-layer welcome-ambient-layer--b"></div>
+      </div>
+      <div class="welcome-hero-frame" data-hero-parallax>${image('editorial/welcome-portrait', { eager: true })}</div>
+    </div>
+  </div>
+  <section class="welcome-pillars" aria-label="${escapeHtml(t('Highlights', lang))}">
+    ${pillars.map(([glyph, title, copy], idx) => `<article class="surface welcome-pillar" data-reveal data-reveal-delay="${idx * 70}">
+      <span class="pillar-icon" aria-hidden="true">${icon(glyph)}</span>
+      <h2>${title}</h2>
+      <p>${copy}</p>
+    </article>`).join('')}
+  </section></div>`;
 }
 
 function auth(image, register) {
   const title = register ? 'Create your account' : 'Welcome back';
-  return `<div class="entry"><div class="entry-art">${image('editorial/hero-fabric', { eager: true })}</div><section class="entry-copy">
+  const art = register ? 'editorial/register-portrait' : 'editorial/hero-fabric';
+  const modeClass = register ? 'entry-register' : 'entry-login';
+  return `<div class="entry ${modeClass}"><div class="entry-art ${register ? 'entry-art--register' : 'entry-art--login'}">${image(art, { eager: true })}</div><section class="entry-copy">
     ${link('welcome', 'Back to welcome', { glyph: 'left' })}
-    ${heading(title, register ? 'Create an account for this local installation.' : 'Sign in to open your saved records.')}
-    <form data-form="${register ? 'register' : 'login'}" class="form-stack">
-      ${register ? field('Name', 'name', 'text', 'autocomplete="name" maxlength="60" required') : ''}
-      ${field('Email', 'email', 'email', 'autocomplete="username" maxlength="254" required')}
-      ${field('Password', 'password', 'password', `autocomplete="${register ? 'new-password' : 'current-password'}" minlength="10" maxlength="128" required`)}
-      <button class="action primary" type="submit">${register ? 'Create account' : 'Sign in'}</button>
+    ${heading(title, register ? 'Create a private account on this local installation.' : 'Sign in to open your saved records.')}
+    <form data-form="${register ? 'register' : 'login'}" class="form-stack" novalidate>
+      <p class="form-error" role="alert"></p>
+      ${register ? fieldGroup('Name', 'name', 'text', 'autocomplete="name" minlength="1" maxlength="60" placeholder="Your first name or nickname" required') : ''}
+      ${fieldGroup('Email', 'email', 'email', 'autocomplete="username" maxlength="254" placeholder="you@example.com" required')}
+      ${passwordField('Password', 'password', `autocomplete="${register ? 'new-password' : 'current-password'}" minlength="10" maxlength="128" placeholder="${register ? 'At least 10 characters' : 'Enter your password'}" required`, { strength: register })}
+      <button class="action primary submit-cta" type="submit">${register ? 'Create account' : 'Sign in'}</button>
     </form>
-    <div class="actions">${register ? link('login', 'Already have an account? Sign in') : link('register', 'Create an account') + link('recovery', 'Reset password')}</div>
+    <div class="actions entry-links">${register ? link('login', 'Already have an account? Sign in') : link('register', 'Create an account') + link('recovery', 'Reset password')}</div>
   </section></div>`;
 }
 
 function recovery(image) {
-  return `<div class="entry"><div class="entry-art">${image('editorial/hero-fabric', { eager: true })}</div><section class="entry-copy">
+  return `<div class="entry entry-recovery"><div class="entry-art entry-art--recovery">${image('backgrounds/blush-mauve-veil', { eager: true })}</div><section class="entry-copy">
     ${link('login', 'Back to sign in', { glyph: 'left' })}
     ${heading('Reset password', 'Use the recovery code from your local account.')}
-    <form data-form="recover" class="form-stack">
-      ${field('Email', 'email', 'email', 'autocomplete="username" maxlength="254" required')}
-      ${field('Recovery code', 'recoveryCode', 'text', 'autocomplete="off" maxlength="32" required')}
-      ${field('New password', 'password', 'password', 'autocomplete="new-password" minlength="10" maxlength="128" required')}
-      <button class="action primary" type="submit">Reset password</button>
+    <form data-form="recover" class="form-stack" novalidate>
+      <p class="form-error" role="alert"></p>
+      ${fieldGroup('Email', 'email', 'email', 'autocomplete="username" maxlength="254" required')}
+      ${fieldGroup('Recovery code', 'recoveryCode', 'text', 'autocomplete="off" maxlength="32" required')}
+      ${passwordField('New password', 'password', 'autocomplete="new-password" minlength="10" maxlength="128" required', { strength: true })}
+      <button class="action primary submit-cta" type="submit">Reset password</button>
     </form></section></div>`;
 }
 
@@ -209,24 +233,53 @@ function trackingFields(account, lang = 'en') {
 function onboarding(image, state) {
   if (state.account && state.step >= steps.length) return `<div class="entry"><div class="entry-art illustration">${image('onboarding/self-care')}</div><section class="entry-copy">
     ${heading('Set up your tracking', 'Choose what you want to record. Both lengths and the period start are optional.')}
-    <form data-form="setup" class="form-stack">${trackingFields(state.account)}
+    <form data-form="setup" class="form-stack"><p class="form-error" role="alert"></p>${trackingFields(state.account)}
     ${field('Last period start (optional)', 'lastPeriod', 'date', `max="${dateKey(new Date())}"`)}
     <label class="setting"><input type="checkbox" name="consent" required><span>I agree to store the health details I enter on this device.</span></label>
-    <button class="action primary" type="submit">Finish setup</button></form>
+    <button class="action primary submit-cta" type="submit">Finish setup</button></form>
     <div class="actions">${link('privacy', 'Privacy & data')}${button('logout', 'Sign out', { style: 'text' })}</div>
   </section></div>`;
   const step = Math.min(state.step, steps.length - 1);
-  const [asset, title, copy] = steps[step];
-  return `<div class="entry onboarding-intro"><div class="entry-art illustration">${image('onboarding/' + asset, { eager: true })}</div><section class="entry-copy">
-    ${link('welcome', 'Back', { glyph: 'left' })}
-    <p class="step-label">Step ${step + 1} of ${steps.length}</p>
-    ${heading(title, copy)}
-    <div class="step-dots" aria-hidden="true">${steps.map((_,index) => `<span class="${index === step ? 'current' : ''}"></span>`).join('')}</div>
-    <div class="actions">${button('onboard-next', 'Continue', { glyph: 'right' })}
-      ${step ? button('onboard-back', 'Previous', { style: 'secondary' }) : ''}
+  const [phaseId, phaseName, title, copy] = steps[step];
+  const quadrantPaths = [
+    'M 180 32 A 148 148 0 0 1 328 180',
+    'M 328 180 A 148 148 0 0 1 180 328',
+    'M 180 328 A 148 148 0 0 1 32 180',
+    'M 32 180 A 148 148 0 0 1 180 32',
+  ];
+  return `<div class="entry onboarding-intro" data-onboarding-phase="${phaseId}">
+    <div class="entry-art onboarding-wheel-panel" data-onboarding-wheel style="--phase-angle:${step * 90}deg">
+      <div class="cycle-wheel-stage">
+        <svg class="cycle-wheel-svg" viewBox="0 0 360 360" aria-hidden="true">
+          <circle cx="180" cy="180" r="148" fill="none" stroke="#f1d5e2" stroke-width="2" />
+          <circle cx="180" cy="180" r="118" fill="none" stroke="#f7b9d4" stroke-width="1" stroke-dasharray="4 6" opacity="0.8" />
+          ${quadrantPaths.map((d, index) => `<path d="${d}" class="wheel-arc${index === step ? ' is-active' : ''}" data-phase-arc="${index}" />`).join('')}
+          <g class="wheel-orbit-rotator" style="transform: rotate(${step * 90}deg); transform-origin: 180px 180px;">
+            <path d="M 136 39 A 148 148 0 0 1 224 39" fill="none" stroke="#98345e" stroke-width="5" stroke-linecap="round" />
+            <circle cx="180" cy="32" r="7" fill="#98345e" stroke="#fff" stroke-width="2.5" />
+          </g>
+        </svg>
+        <div class="wheel-center" data-onboarding-medallion>
+          ${image('cycle/' + phaseId, { eager: true })}
+          <span class="wheel-phase-tag">${phaseName}</span>
+        </div>
+        ${steps.map(([id, label], index) => `<button type="button" class="wheel-node wheel-node--${index}" data-action="onboard-step" data-step="${index}" aria-pressed="${index === step}" aria-label="Explore ${label} phase (step ${index + 1} of ${steps.length})"><span>${label}</span></button>`).join('')}
+      </div>
     </div>
-    ${button('onboard-skip', 'Skip introduction', { style: 'text' })}
-  </section></div>`;
+    <section class="entry-copy">
+      ${link('welcome', 'Back', { glyph: 'left' })}
+      <p class="step-label">Step ${step + 1} of ${steps.length} · ${phaseName}</p>
+      <div class="onboarding-progress" aria-hidden="true">
+        <div class="onboarding-progress-track"><div class="onboarding-progress-fill" style="--progress:${(step + 1) / steps.length}"></div></div>
+      </div>
+      ${heading(title, copy)}
+      <div class="step-dots" aria-hidden="true">${steps.map((_,index) => `<span class="${index === step ? 'current' : ''}"></span>`).join('')}</div>
+      <div class="actions onboarding-actions">${button('onboard-next', 'Continue', { glyph: 'right' })}
+        ${step ? button('onboard-back', 'Previous', { style: 'secondary' }) : ''}
+      </div>
+      ${button('onboard-skip', 'Skip introduction', { style: 'text' })}
+    </section>
+  </div>`;
 }
 
 function cycleAtAGlance(image, state, today, paused) {

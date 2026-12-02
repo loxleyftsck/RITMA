@@ -25,6 +25,10 @@ export const icons = {
   'symptom-drop': 'M12 3.5C9.1 7.1 5.5 10.2 5.5 14.1a6.5 6.5 0 1 0 13 0c0-3.9-3.6-7-6.5-10.6ZM8.5 14h2l1.2-2.1 1.2 4.1 1.2-2h1.4',
   'sleep-stars': 'M18 15.2A7 7 0 0 1 9 6a7.4 7.4 0 1 0 9 9.2ZM16 4v5m-2.5-2.5h5M20 10v3m-1.5-1.5h3',
   'cycle-orbit': 'M3.5 13.5c1.5-3 5-5 8.5-5 3.8 0 6.3 2 8.5 2a1.5 1.5 0 1 1-1.4 1.4c-2.7-.1-4.5-2-7.1-2-3 0-5.6 1.5-7.1 4.1a1.5 1.5 0 1 1-1.4-.5Z',
+  eye: 'M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Zm9.5 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  'eye-off': 'M3 3l18 18M10.6 10.6a2.5 2.5 0 0 0 3.5 3.5M9.9 5.2A10.2 10.2 0 0 1 12 5c6 0 9.5 7 9.5 7a16.7 16.7 0 0 1-4.1 4.8M6.6 6.7C4.1 8.5 2.5 12 2.5 12s3.5 7 9.5 7c1.6 0 3-.4 4.3-1',
+  check: 'M5 12.5 9.5 17 19 7.5',
+  alert: 'M12 8.5v4.5m0 3.2h.01M10.3 3.9 2.6 17.3A1.8 1.8 0 0 0 4.2 20h15.6a1.8 1.8 0 0 0 1.6-2.7L13.7 3.9a1.8 1.8 0 0 0-3.4 0Z',
 };
 
 export function icon(name) {
@@ -68,4 +72,22 @@ export function empty(image, id, title, copy, action = '') {
 
 export function field(label, name, type = 'text', attributes = '') {
   return `<label class="field"><span>${label}</span><input name="${name}" type="${type}" ${attributes}></label>`;
+}
+
+export function fieldGroup(label, name, type = 'text', attributes = '', hint = '') {
+  return `<div class="field-group" data-field-group="${name}">
+    <label class="field"><span>${label}</span><input name="${name}" type="${type}" ${attributes}></label>
+    <span class="field-hint" data-field-error="${name}" aria-live="polite">${hint}</span>
+  </div>`;
+}
+
+export function passwordField(label, name, attributes = '', { strength = false, hint = '' } = {}) {
+  return `<div class="field-group" data-field-group="${name}">
+    <label class="field"><span>${label}</span><span class="password-field"><input name="${name}" type="password" ${attributes}><button type="button" class="password-toggle" data-action="toggle-password" aria-label="Show password" aria-pressed="false">${icon('eye')}</button></span></label>
+    <span class="field-hint" data-field-error="${name}" aria-live="polite">${hint}</span>
+    ${strength ? `<div class="password-strength" data-password-strength data-level="empty">
+      <div class="strength-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <span class="strength-label" aria-live="polite">Minimum 10 characters</span>
+    </div>` : ''}
+  </div>`;
 }
