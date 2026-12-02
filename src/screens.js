@@ -471,14 +471,14 @@ function home(image, state) {
           ${todayLog(image, paused, 'symptoms', 'symptom-dialog', t(symptomCount ? 'Log another symptom' : 'Log symptom', lang), symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : t('No entries today', lang), lang)}
           ${todayLog(image, paused, 'sleep', 'sleep-dialog', t(sleepEntry ? 'Edit sleep' : 'Log sleep', lang), sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : t('No entry today', lang), lang)}
           ${goalMode === 'pregnancy' ? '' : todayLog(image, paused, 'fertility', 'fertility-dialog', t(fertilityEntry ? 'Edit body signals' : 'Log body signals', lang), fertilityStatus, lang)}
-          <a class="surface today-log" data-log-kind="habits" href="#/habits"><span class="today-log-badge today-log-badge--habits">${icon('heart')}</span><span><strong>${t('Habits & meds', lang)}</strong><span>${escapeHtml(habitsStatus)}</span></span></a>
+          <a class="surface today-log" data-log-kind="habits" href="#/habits">${image('editorial/today-habits', { className:'today-log-art', decorative:true, eager:true })}<span><strong>${t('Habits & meds', lang)}</strong><span>${escapeHtml(habitsStatus)}</span></span></a>
         </section>
       </div>
     </div>`;
 }
 
 function todayLog(image, paused, href, action, label, status, lang = 'en') {
-  const art = href === 'fertility' ? `<span class="today-log-badge today-log-badge--fertility">${icon('cycle')}</span>` : image('editorial/today-' + href, { className:'today-log-art', decorative:true, eager:true });
+  const art = image('editorial/today-' + href, { className:'today-log-art', decorative:true, eager:true });
   const pausedLabel = t(href === 'sleep' ? 'Sleep history' : href === 'fertility' ? 'Body signal history' : 'Symptom history', lang);
   const content = `${art}<span><strong>${paused ? pausedLabel : label}</strong><span>${status}</span></span>`;
   const attributes = `class="surface today-log" data-log-kind="${href}"`;

@@ -343,7 +343,7 @@ function fertilityModal(selectedDate) {
       <label class="field"><span>LH ovulation test</span><select name="lh"><option value="">Not logged</option>${lhLevels.map(item => `<option ${existing?.lh === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
     </div>
     <label class="field"><span>Flow intensity</span><select name="flow"><option value="">Not logged</option>${flowLevels.map(item => `<option ${existing?.flow === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
-    <button class="action primary" type="submit">Save body signals</button></form>`);
+    <button class="action primary" type="submit">Save body signals</button></form>`, 'editorial/today-fertility');
   dialog.dataset.cycleEntry = String(Boolean(selectedDate && routeName === 'cycle'));
 }
 

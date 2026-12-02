@@ -4,9 +4,15 @@
   "description": "Private local cycle, fertility, and wellness tracking.",
   "start_url": "/#/home",
   "display": "standalone",
-  "background_color": "#fff3f7",
-  "theme_color": "#fff3f7",
+  "background_color": "#fcf9f6",
+  "theme_color": "#fcf9f6",
   "icons": [
+    {
+      "src": "/assets/icons/app-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/assets/brand/logo-mark.svg",
       "sizes": "any",

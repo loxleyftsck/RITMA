@@ -2,13 +2,13 @@
 
 Project folder `RITMA`. All product artwork and wordmarks use **LUNARA**.
 
-**Catalog entries** 49 · **Missing** 0
+**Catalog entries** 51 · **Missing** 0
 
-## Baseline Catalog (46 existing entries)
+## Baseline Catalog (46 existing entries + Daily logs extensions)
 Retained intact in [public/assets/catalog.json](../public/assets/catalog.json):
 - **Brand**: `brand/logo-primary.svg`, `brand/logo-mark.svg`, `brand/logo-monochrome.svg`, `brand/logo-light.svg`, `brand/logo-dark.svg`, `icons/app-icon.png`
 - **Icons & Mood**: `icons/mood-*.svg` (5), `icons/ai-care-emblem.svg`, `mood/*.webp` (5)
-- **Editorial & Backgrounds**: `editorial/hero-fabric.webp`, `editorial/welcome-portrait.webp`, `editorial/floral-study.webp`, `editorial/wellness-atmosphere.webp`, `editorial/chiffon-orbit.webp`, `editorial/today-symptoms.webp`, `editorial/today-sleep.webp`, `editorial/insights-crescent.webp`, `backgrounds/blush-mauve-veil.webp`
+- **Editorial & Backgrounds**: `editorial/hero-fabric.webp`, `editorial/welcome-portrait.webp`, `editorial/floral-study.webp`, `editorial/wellness-atmosphere.webp`, `editorial/chiffon-orbit.webp`, `editorial/today-symptoms.webp`, `editorial/today-sleep.webp`, `editorial/today-fertility.webp`, `editorial/today-habits.webp`, `editorial/insights-crescent.webp`, `backgrounds/blush-mauve-veil.webp`
 - **Onboarding & Cycle**: `onboarding/*.webp` (4), `cycle/menstrual.webp`, `cycle/follicular.webp`, `cycle/ovulatory.webp`, `cycle/luteal.webp`
 - **Wellness Library**: `wellness/*.webp` (6)
 - **Empty States**: `empty-states/no-period-history.webp`, `empty-states/no-symptoms.webp`, `empty-states/no-insights.webp`, `empty-states/no-journal.webp`, `empty-states/empty-report.webp`
@@ -29,3 +29,15 @@ Retained intact in [public/assets/catalog.json](../public/assets/catalog.json):
 | `cycle/follicular.webp` | 768 × 768 | WebP | Follicular phase wheel & cycle list | A cheerful glowing mood companion waving beside a dewy lilac and pink sprout bud | 9.9 KiB (10,106 B) | ImageGen 3D pastel · integrated |
 | `cycle/ovulatory.webp` | 768 × 768 | WebP | Ovulatory phase wheel & cycle list | A beaming mood companion sitting inside an open radiant blush peony bloom with tiny pink hearts | 19.8 KiB (20,290 B) | ImageGen 3D pastel · integrated |
 | `cycle/luteal.webp` | 768 × 768 | WebP | Luteal phase wheel & cycle list | A peaceful sleepy mood companion hugging a pastel lavender crescent moon pillow | 8.8 KiB (8,996 B) | ImageGen 3D pastel · integrated |
+| `editorial/today-fertility.webp` | 192 × 192 (RGBA) | WebP | Daily logs (`#/home`) & Fertility modal | `""` (decorative) | 4.7 KiB (4,816 B) | ImageGen 3D pastel · integrated |
+| `editorial/today-habits.webp` | 192 × 192 (RGBA) | WebP | Daily logs (`#/home`) Habits & meds tile | `""` (decorative) | 4.0 KiB (4,086 B) | ImageGen 3D pastel · integrated |
+| `empty-states/no-period-history.webp` | 512 × 512 (RGBA) | WebP | Empty Cycle screen (`#/cycle`) | `""` (decorative) | 16.7 KiB (17,140 B) | ImageGen 3D pastel · integrated |
+| `empty-states/no-symptoms.webp` | 512 × 512 (RGBA) | WebP | Empty Symptoms screen (`#/symptoms`) | `""` (decorative) | 13.9 KiB (14,258 B) | ImageGen 3D pastel · integrated |
+| `empty-states/no-insights.webp` | 512 × 512 (RGBA) | WebP | Empty Insights screen (`#/insights`) | `""` (decorative) | 16.6 KiB (17,010 B) | ImageGen 3D pastel · integrated |
+| `empty-states/no-journal.webp` | 512 × 512 (RGBA) | WebP | Empty Mood & Journal screen (`#/mood`) | `""` (decorative) | 12.9 KiB (13,222 B) | ImageGen 3D pastel · integrated |
+| `empty-states/empty-report.webp` | 512 × 512 (RGBA) | WebP | Empty Health report asset | `""` (decorative) | 15.8 KiB (16,226 B) | ImageGen 3D pastel · integrated |
+| `icons/app-icon.png` | 1024 × 1024 | PNG | PWA & app launcher icon (`manifest.json`) | A pearl 3D crescent moon cradling a translucent blush botanical leaf on a velvety mauve-rose backdrop | 765.7 KiB (784,047 B) | ImageGen 3D pastel · integrated |
+| `wellness/sleep-recovery.webp` | 1050 × 700 | WebP | Wellness sleep & recovery card | A peaceful cream mood companion sleeping under a knit lavender blanket with a glowing crescent lamp and silk sleep mask | 89.8 KiB (92,002 B) | ImageGen 3D pastel · integrated |
+| `wellness/education.webp` | 1050 × 700 | WebP | Wellness education feature card | A smiling mood companion seated beside stacked pastel linen books topped with a glowing glass botanical crescent cloche | 33.5 KiB (34,278 B) | ImageGen 3D pastel · integrated |
+
+> **Quota-deferred wellness cards:** `wellness/relaxation.webp`, `wellness/breathing.webp`, and `wellness/journaling.webp` hit the temporary 5-hour ImageGen quota (`RESOURCE_EXHAUSTED` 429) and retain their existing valid local WebP assets intact pending quota reset.

@@ -118,14 +118,14 @@
     "width": 1024,
     "height": 1024,
     "format": "png",
-    "alt": "LUNARA",
+    "alt": "A pearl 3D crescent moon cradling a translucent blush botanical leaf on a velvety mauve-rose backdrop",
     "usage": "App icon artwork",
     "focalPoint": [
       0.5,
       0.5
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "editorial/hero-fabric",
@@ -328,14 +328,14 @@
     "width": 1050,
     "height": 700,
     "format": "webp",
-    "alt": "An ivory eye mask resting on folded lilac linen",
+    "alt": "A peaceful cream mood companion sleeping under a knit lavender blanket with a glowing crescent lamp and silk sleep mask",
     "usage": "Sleep and recovery article",
     "focalPoint": [
       0.5,
       0.5
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "wellness/relaxation",
@@ -403,14 +403,14 @@
     "width": 1050,
     "height": 700,
     "format": "webp",
-    "alt": "Pressed botanical specimens layered between pink and lilac vellum cards",
+    "alt": "A smiling mood companion seated beside stacked pastel linen books topped with a glowing glass botanical crescent cloche",
     "usage": "Wellness education collection",
     "focalPoint": [
       0.5,
       0.5
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "empty-states/no-period-history",
@@ -425,7 +425,7 @@
       0.5
     ],
     "transparency": true,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "empty-states/no-symptoms",
@@ -440,7 +440,7 @@
       0.5
     ],
     "transparency": true,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "empty-states/no-insights",
@@ -455,7 +455,7 @@
       0.5
     ],
     "transparency": true,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "empty-states/no-journal",
@@ -470,7 +470,7 @@
       0.5
     ],
     "transparency": true,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "empty-states/empty-report",
@@ -485,7 +485,7 @@
       0.5
     ],
     "transparency": true,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "icons/mood-radiant",
@@ -621,6 +621,36 @@
     ],
     "transparency": true,
     "status": "ImageGen · integrated locally"
+  },
+  {
+    "id": "editorial/today-fertility",
+    "src": "/assets/editorial/today-fertility.webp",
+    "width": 192,
+    "height": 192,
+    "format": "webp",
+    "alt": "",
+    "usage": "Decorative pastel basal thermometer with botanical sprout for body signal logging",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "ImageGen 3D pastel · integrated locally"
+  },
+  {
+    "id": "editorial/today-habits",
+    "src": "/assets/editorial/today-habits.webp",
+    "width": 192,
+    "height": 192,
+    "format": "webp",
+    "alt": "",
+    "usage": "Decorative frosted hydration tumbler and cheerful star charm for daily habits",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "editorial/insights-crescent",

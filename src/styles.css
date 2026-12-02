@@ -451,6 +451,7 @@ img { display: block; max-width: 100%; }
 }
 .desktop-nav a[aria-current="page"]::before { opacity: 1; transform: scaleY(1); }
 .desktop-nav a:hover, .desktop-nav a[aria-current="page"], .mobile-nav a[aria-current="page"] { color: var(--pressed); background: var(--faint); }
+.desktop-nav a[aria-current="page"] .icon, .mobile-nav a[aria-current="page"] .icon { fill: color-mix(in srgb, var(--mauve) 22%, transparent); stroke-width: 2; }
 .mobile-nav { display: none; }
 .shell { min-width: 0; }
 .app-header { display: flex; justify-content: space-between; align-items: center; min-height: 4.3rem; border-bottom: 1px solid var(--line); padding: .55rem clamp(1rem, 4vw, 3.9rem); background: var(--header-bg); }

@@ -92,7 +92,7 @@ test('Today combines observed cycle data with real daily logs and consent-aware 
     analysis:{ cycle:{ phaseToday:'recorded-menstrual-day', next:{ status:'estimated', from:today, to:today } } },
   };
   const home = renderScreen(route, image, populated);
-  assert.equal([...home.matchAll(/class="today-log-art" src="\/assets\/editorial\/today-(symptoms|sleep)\.webp"[^>]* alt=""/g)].length, 2);
+  assert.equal([...home.matchAll(/class="today-log-art" src="\/assets\/editorial\/today-(symptoms|sleep|fertility|habits)\.webp"[^>]* alt=""/g)].length, 4);
   assert.match(home, /cycle-glance[\s\S]*Day<\/span><strong>1[\s\S]*cycle-estimate[\s\S]*>Estimate</);
   assert.match(home, /Calm logged[\s\S]*Energy 4\/5[\s\S]*Stress 2\/5/);
   assert.match(home, /data-action="symptom-dialog"[^>]*>[\s\S]*1 entry today/);
