@@ -1484,7 +1484,7 @@ function companion(image, state, query) {
   const paused = state.account && !state.account.consent;
   const hasPhase = !paused && (state.analysis?.cycle?.loggedPeriods ?? 0) > 0 && state.analysis?.cycle?.phaseToday;
   const statusPills = `<div class="care-status-pills"><span class="care-trust-pill">${icon('shield')}<span>${t('Private · On-device', lang)}</span></span>${hasPhase ? `<span class="care-phase-badge">${escapeHtml(phaseLabel(state.analysis, lang))}</span>` : ''}</div>`;
-  const greetingButton = (className, decorative = false) => `<button class="care-mascot-button" type="button" data-action="wave-lumi" aria-label="Wave to Lumi">${image('care/lumi', { className, decorative, eager:true, motion:'care/lumi-wave' })}</button>`;
+  const greetingButton = (className, decorative = false) => `<button class="care-mascot-button" type="button" data-action="wave-lumi" data-mascot-listening="/assets/care/lumi-listening.gif" data-mascot-thinking="/assets/care/lumi-thinking.gif" aria-label="Wave to Lumi">${image('care/lumi', { className, decorative, eager:true, motion:'care/lumi-wave' })}</button>`;
   const title = `<header class="care-heading">${greetingButton('care-avatar', true)}<div><h1 id="page-title" tabindex="-1">AI Care</h1><p>${t('Lumi · Wellness companion', lang)}</p>${statusPills}</div>${care.turns?.length ? button('clear-care-dialog', t('Clear chat', lang), { style:'secondary' }) : ''}</header>`;
   if (care.status === 'error') return title + `<section class="surface prose"><p role="alert">The conversation could not load.</p>${button('reload-care', 'Try again', { style:'secondary' })}</section>`;
   if (care.status !== 'ready') return title + '<section class="surface prose"><p role="status">Loading conversation…</p></section>';
@@ -1492,6 +1492,7 @@ function companion(image, state, query) {
   const activeReplyLang = language ?? (lang === 'id' ? 'id' : 'en');
   const draft = !pending ? careDraft(query.get('prompt')) : '';
   const emblem = image('care/lumi', { className:'care-avatar', decorative:true });
+  const latestEmblem = image('care/lumi', { className:'care-avatar', decorative:true, motion:'care/lumi-wave' });
   const waitingMascot = image('care/lumi', { className:'care-avatar', decorative:true, motion:'care/lumi-thinking' });
   const starterCards = visiblePromptIndices(state).map(i => {
     const meta = carePromptMeta[i];
@@ -1502,7 +1503,7 @@ function companion(image, state, query) {
   return `${title}
     <section class="care-chat" aria-label="Conversation with Lumi">
       ${!turns.length ? `<div class="care-empty" data-care-empty ${pending ? 'hidden' : ''}><div class="care-empty-halo">${greetingButton('care-portrait')}</div><h2>${t('Hi, I’m Lumi.', lang)}</h2><p>${paused ? t('Your conversation will appear here.', lang) : t('What would you like to understand about your cycle or wellness?', lang)}</p>${paused ? '' : `<div class="care-prompts" aria-label="Suggested questions">${starterCards}</div>`}</div>` : ''}
-      <ol class="care-log" aria-label="Recent conversation">${turns.map((turn, i) => careTurn(turn, i === turns.length - 1, emblem, lang, paused)).join('')}
+      <ol class="care-log" aria-label="Recent conversation">${turns.map((turn, i) => careTurn(turn, i === turns.length - 1, i === turns.length - 1 ? latestEmblem : emblem, lang, paused)).join('')}
         <li class="care-turn" data-care-pending ${pending ? '' : 'hidden'}><div class="care-question"><p data-care-message>${escapeHtml(pending ?? '')}</p></div><div class="care-reply care-waiting">${waitingMascot}<div class="care-thinking-bubble"><span class="care-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><p role="status" data-care-progress>${pending ? t('Lumi is preparing a reply…', lang) : ''}</p></div></div></li>
       </ol>
       ${paused ? `<div class="surface prose"><p>${t('Tracking consent is paused.', lang)}</p>${link('privacy', t('Open Privacy & data', lang), { glyph:'right' })}</div>` : `<form data-form="care" class="care-composer">

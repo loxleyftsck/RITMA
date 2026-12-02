@@ -2,9 +2,9 @@
 
 Project folder `RITMA`. All product artwork and wordmarks use **LUNARA**.
 
-**Catalog entries** 51 · **Missing** 0
+**Catalog entries** 52 · **Missing** 0
 
-## Baseline Catalog (46 existing entries + Daily logs extensions)
+## Baseline Catalog (46 existing entries + Daily logs & Lumi GIF extensions)
 Retained intact in [public/assets/catalog.json](../public/assets/catalog.json):
 - **Brand**: `brand/logo-primary.svg`, `brand/logo-mark.svg`, `brand/logo-monochrome.svg`, `brand/logo-light.svg`, `brand/logo-dark.svg`, `icons/app-icon.png`
 - **Icons & Mood**: `icons/mood-*.svg` (5), `icons/ai-care-emblem.svg`, `mood/*.webp` (5)
@@ -12,7 +12,7 @@ Retained intact in [public/assets/catalog.json](../public/assets/catalog.json):
 - **Onboarding & Cycle**: `onboarding/*.webp` (4), `cycle/menstrual.webp`, `cycle/follicular.webp`, `cycle/ovulatory.webp`, `cycle/luteal.webp`
 - **Wellness Library**: `wellness/*.webp` (6)
 - **Empty States**: `empty-states/no-period-history.webp`, `empty-states/no-symptoms.webp`, `empty-states/no-insights.webp`, `empty-states/no-journal.webp`, `empty-states/empty-report.webp`
-- **AI Care Mascot**: `care/lumi.webp`, `care/lumi-wave.gif`, `care/lumi-thinking.gif`
+- **AI Care Mascot**: `care/lumi.webp`, `care/lumi-wave.gif`, `care/lumi-listening.gif`, `care/lumi-thinking.gif`
 
 ## Animated 3D Pastel Illustration Additions & Refreshes
 
@@ -39,5 +39,8 @@ Retained intact in [public/assets/catalog.json](../public/assets/catalog.json):
 | `icons/app-icon.png` | 1024 × 1024 | PNG | PWA & app launcher icon (`manifest.json`) | A pearl 3D crescent moon cradling a translucent blush botanical leaf on a velvety mauve-rose backdrop | 765.7 KiB (784,047 B) | ImageGen 3D pastel · integrated |
 | `wellness/sleep-recovery.webp` | 1050 × 700 | WebP | Wellness sleep & recovery card | A peaceful cream mood companion sleeping under a knit lavender blanket with a glowing crescent lamp and silk sleep mask | 89.8 KiB (92,002 B) | ImageGen 3D pastel · integrated |
 | `wellness/education.webp` | 1050 × 700 | WebP | Wellness education feature card | A smiling mood companion seated beside stacked pastel linen books topped with a glowing glass botanical crescent cloche | 33.5 KiB (34,278 B) | ImageGen 3D pastel · integrated |
+| `care/lumi-listening.gif` | 256 × 256 (RGBA->GIF) | GIF | AI Care typing / question-pick state | Lumi tilts attentively with twinkling sparkles while listening to your question | 156.4 KiB (160,127 B) | Animated elastic GIF · integrated |
+| `care/lumi-thinking.gif` | 192 × 192 (RGBA->GIF) | GIF | AI Care pending reply state | Lumi tilts gently beneath an orbiting crescent moon while preparing a reply | 104.4 KiB (106,882 B) | Animated elastic GIF · integrated |
+| `care/lumi-wave.gif` | 256 × 256 (RGBA->GIF) | GIF | AI Care wave tap & post-reply celebration | Lumi bounces joyfully with sparkling accents | 157.9 KiB (161,650 B) | Animated elastic GIF · integrated |
 
-> **Quota-deferred wellness cards:** `wellness/relaxation.webp`, `wellness/breathing.webp`, and `wellness/journaling.webp` hit the temporary 5-hour ImageGen quota (`RESOURCE_EXHAUSTED` 429) and retain their existing valid local WebP assets intact pending quota reset.
+> **Quota-deferred items:** `wellness/relaxation.webp`, `wellness/breathing.webp`, `wellness/journaling.webp`, and a newly generated raw ImageGen base pose for `care/lumi.webp` hit the temporary ~4–5h ImageGen quota (`RESOURCE_EXHAUSTED` 429) and retain their existing valid local files intact; Lumi's 3 expressive GIF animations were freshly synthesized from `care/lumi.webp`.

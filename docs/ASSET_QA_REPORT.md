@@ -1,7 +1,7 @@
 # LUNARA Asset QA Report (Phase 02 + Animated 3D Pastel Refresh)
 
 ## Summary
-Audited `public/assets/catalog.json` (51 entries total) and replaced all realistic human/hand photography across Welcome, Login, Registration, Setup, and Wellness Self-Care with cohesive **3D soft-clay pastel animated character illustrations** connecting cycle/hormone awareness cleanly to mood and emotional well-being under the **LUNARA** brand.
+Audited `public/assets/catalog.json` (52 entries total) and replaced all realistic human/hand photography across Welcome, Login, Registration, Setup, and Wellness Self-Care with cohesive **3D soft-clay pastel animated character illustrations** connecting cycle/hormone awareness cleanly to mood and emotional well-being under the **LUNARA** brand.
 
 ## Verification Checklist
 1. **Welcome Hero Character (`editorial/welcome-portrait.webp`)**:
@@ -34,3 +34,10 @@ Audited `public/assets/catalog.json` (51 entries total) and replaced all realist
    - **Empty states (`empty-states/*.webp`, `512×512` RGBA):** Upgraded all 5 empty states (`no-period-history.webp` `17,140 B`, `no-symptoms.webp` `14,258 B`, `no-insights.webp` `17,010 B`, `no-journal.webp` `13,222 B`, `empty-report.webp` `16,226 B`). Verified zero white bounding boxes, zero floor-shadow puddles, and intact highlights over both Warm Linen (`#fcf9f6`) and **Warm Night** (`#241e23`) surfaces.
    - **PWA App Icon (`icons/app-icon.png`, `1024×1024`, `784,047 B`):** Soft-pearl 3D crescent moon cradling a translucent blush botanical leaf on velvety mauve; wired into `public/manifest.json` alongside `#fcf9f6` theme/background colors.
    - **Wellness Dioramas (`wellness/sleep-recovery.webp` `92,002 B`, `wellness/education.webp` `34,278 B`):** `1050×700` cozy 3D clay scenes matching `wellness/self-care.webp`. Three remaining cards (`wellness/relaxation.webp`, `wellness/breathing.webp`, `wellness/journaling.webp`) hit the temporary ~5-hour ImageGen quota (`RESOURCE_EXHAUSTED` 429) and keep their existing valid WebPs intact pending quota reset.
+
+9. **Animated Lumi GIF Suite (`care/lumi-*.gif`, 16-frame elastic deformation + sparkles):**
+   - ImageGen for a brand-new base Lumi pose hit temporary `RESOURCE_EXHAUSTED` (HTTP 429, ~4h reset), so crisp `care/lumi.webp` (`384×384` RGBA) was kept intact as base artwork and synthesized into 3 smooth transparent `disposal=2` elastic GIFs (`FASTOCTREE`, neutral mauve rim matte, zero white halo on Dark `#241e23`):
+     - `care/lumi-listening.gif` (`256×256`, `160,127 B`, `75ms/frame`, loops while typing/picking a question).
+     - `care/lumi-thinking.gif` (`192×192`, `106,882 B`, `80ms/frame`, orbiting crescent + sway while preparing a reply).
+     - `care/lumi-wave.gif` (`256×256`, `161,650 B`, `65ms/frame`, joyful elastic hop & sparkles on tap and post-reply delivery).
+   - Verified via dark-mode contact sheet (`lumi_gifs_check.png`) and live browser states.

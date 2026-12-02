@@ -17,25 +17,38 @@
     "width": 256,
     "height": 256,
     "format": "gif",
-    "durationMs": 1100,
-    "alt": "Lumi lifts a paw and waves",
-    "usage": "Plays once when a user activates the AI Care mascot",
+    "durationMs": 1040,
+    "alt": "Lumi bounces joyfully with sparkling accents",
+    "usage": "Plays once when activated or after delivering an AI Care reply",
     "focalPoint": [0.5, 0.5],
     "transparency": true,
-    "status": "ImageGen pose · assembled and integrated locally"
+    "status": "Animated elastic GIF · integrated locally"
+  },
+  {
+    "id": "care/lumi-listening",
+    "src": "/assets/care/lumi-listening.gif",
+    "width": 256,
+    "height": 256,
+    "format": "gif",
+    "durationMs": 1200,
+    "alt": "Lumi tilts attentively with twinkling sparkles while listening to your question",
+    "usage": "Loops softly while a user types or picks a question in AI Care",
+    "focalPoint": [0.5, 0.5],
+    "transparency": true,
+    "status": "Animated elastic GIF · integrated locally"
   },
   {
     "id": "care/lumi-thinking",
     "src": "/assets/care/lumi-thinking.gif",
-    "width": 160,
-    "height": 160,
+    "width": 192,
+    "height": 192,
     "format": "gif",
-    "durationMs": 1430,
-    "alt": "Lumi tilts its head while preparing a reply",
-    "usage": "Plays once while AI Care prepares its reply",
+    "durationMs": 1280,
+    "alt": "Lumi tilts gently beneath an orbiting crescent moon while preparing a reply",
+    "usage": "Loops while AI Care prepares its reply",
     "focalPoint": [0.5, 0.5],
     "transparency": true,
-    "status": "Animated from ImageGen still · integrated locally"
+    "status": "Animated elastic GIF · integrated locally"
   },
   {
     "id": "brand/logo-primary",

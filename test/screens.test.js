@@ -156,7 +156,7 @@ test('local server serves application entry points and artwork', async () => {
     for (const [path, kind] of [
       ['/', 'text/html'], ['/src/app.js', 'text/javascript'], ['/src/styles.css', 'text/css'],
       ['/assets/catalog.json', 'application/json'], ['/assets/editorial/hero-fabric.webp', 'image/webp'],
-      ['/assets/care/lumi-wave.gif?play=1', 'image/gif'], ['/assets/care/lumi-thinking.gif', 'image/gif'],
+      ['/assets/care/lumi-wave.gif?play=1', 'image/gif'], ['/assets/care/lumi-listening.gif', 'image/gif'], ['/assets/care/lumi-thinking.gif', 'image/gif'],
       ['/assets/fonts/fraunces-latin.woff2', 'font/woff2'],
       ['/assets/fonts/plus-jakarta-sans-latin.woff2', 'font/woff2'],
     ]) {
@@ -622,6 +622,8 @@ test('Lumi AI Care renders redesigned companion sanctuary, contextual follow-ups
     analysis: { cycle: { loggedPeriods: 2, phaseToday: 'follicular', estimatedPhase: { phase: 'follicular' } } },
   });
   assert.match(emptyEn, /class="care-trust-pill">[\s\S]*Private · On-device/);
+  assert.match(emptyEn, /data-mascot-listening="\/assets\/care\/lumi-listening\.gif"/);
+  assert.match(emptyEn, /data-mascot-thinking="\/assets\/care\/lumi-thinking\.gif"/);
   assert.match(emptyEn, /class="care-phase-badge">Estimated follicular phase/);
   assert.equal([...emptyEn.matchAll(/class="action secondary care-prompt-card" type="button" data-care-prompt="/g)].length, 4);
   assert.match(emptyEn, /class="care-history-pill"><input type="checkbox" name="history">/);
@@ -644,6 +646,7 @@ test('Lumi AI Care renders redesigned companion sanctuary, contextual follow-ups
     care: { status: 'ready', language: 'en', turns: [eduTurn] },
   });
   assert.match(popEn, /data-action="copy-care"/);
+  assert.match(popEn, /data-mascot-motion="\/assets\/care\/lumi-wave\.gif"/);
   assert.match(popEn, /Reviewed guide/);
   assert.match(popEn, /Saved history included/);
   assert.match(popEn, /class="action secondary care-followup-chip" data-care-followup="/);

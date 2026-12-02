@@ -1216,8 +1216,18 @@ img { display: block; max-width: 100%; }
 }
 .care-avatar { width: 2.6rem; height: 2.6rem; object-fit: contain; border: 1px solid var(--line); border-radius: 50%; background: #ffedf5; }
 .care-portrait { width: clamp(5.8rem, 26vw, 8.5rem); height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 8px 12px #98345e22); }
-.care-mascot-button { display: grid; min-width: 44px; min-height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.care-mascot-button { position: relative; display: grid; min-width: 44px; min-height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; transition: box-shadow var(--motion-hover) ease, transform var(--motion-button) var(--ease-press); }
 .care-mascot-button:active { background: var(--faint); }
+.care-mascot-button.is-listening { box-shadow: 0 0 0 4px #c79ad644, 0 6px 16px #98345e22; }
+.care-mascot-button.is-thinking { box-shadow: 0 0 0 4px #e9a8c84a, 0 6px 16px #98345e28; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduce-motion) .care-mascot-button.is-listening,
+  :root:not(.reduce-motion) .care-mascot-button.is-thinking { animation: lumiAura 1.3s ease-in-out infinite; }
+}
+@keyframes lumiAura {
+  0%, 100% { box-shadow: 0 0 0 2px #d482a433, 0 4px 12px #98345e18; }
+  50% { box-shadow: 0 0 0 6px #d482a452, 0 8px 18px #98345e2e; }
+}
 .care-mascot-button img { pointer-events: none; }
 .care-turn { display: grid; gap: .7rem; }
 .care-chat [hidden] { display: none; }

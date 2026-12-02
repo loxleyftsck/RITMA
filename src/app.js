@@ -117,6 +117,48 @@ function playMotion(element, frames, duration) {
   };
 }
 
+let lumiIdleTimer = null;
+
+function setLumiMood(mode) {
+  const buttons = [...document.querySelectorAll('.care-heading .care-mascot-button, .care-empty:not([hidden]) .care-mascot-button')];
+  if (!buttons.length) return;
+  for (const button of buttons) {
+    const img = button.querySelector('img');
+    if (!img) continue;
+    img.dataset.mascotStill ??= img.getAttribute('src');
+    if (mode === 'listening' && motionAllowed()) {
+      const listenSrc = button.dataset.mascotListening;
+      button.classList.add('is-listening');
+      button.classList.remove('is-thinking');
+      if (listenSrc && !img.getAttribute('src')?.startsWith(listenSrc)) {
+        img.src = `${listenSrc}?play=${++mascotPlayback}`;
+      }
+    } else if (mode === 'thinking' && motionAllowed()) {
+      const thinkSrc = button.dataset.mascotThinking;
+      button.classList.remove('is-listening');
+      button.classList.add('is-thinking');
+      if (thinkSrc) img.src = `${thinkSrc}?play=${++mascotPlayback}`;
+    } else if (mode === 'wave' && motionAllowed()) {
+      button.classList.remove('is-listening', 'is-thinking');
+      playMascot(img);
+    } else {
+      button.classList.remove('is-listening', 'is-thinking');
+      if (img.dataset.mascotStill && img.getAttribute('src') !== img.dataset.mascotStill) {
+        img.src = img.dataset.mascotStill;
+      }
+    }
+  }
+}
+
+function pulseLumiListening(ms = 1800) {
+  clearTimeout(lumiIdleTimer);
+  if (!motionAllowed()) return;
+  setLumiMood('listening');
+  lumiIdleTimer = setTimeout(() => {
+    if (!state.care.pending) setLumiMood('idle');
+  }, ms);
+}
+
 function playMascot(image) {
   if (!image || !motionAllowed()) return false;
   const { mascotMotion, mascotDuration } = image.dataset;
@@ -434,7 +476,14 @@ function updateCare(care, payload) {
   const reply = document.querySelector('#latest-answer');
   (reply ?? document.querySelector('[data-form="care"] textarea'))?.focus({ preventScroll:true });
   reply?.scrollIntoView({ block:'start' });
-  if (isNewReply) reveal(reply, { y:8, duration:240 });
+  if (isNewReply) {
+    reveal(reply, { y:8, duration:240 });
+    const latestAvatar = reply?.previousElementSibling;
+    if (latestAvatar?.matches?.('img')) playMascot(latestAvatar);
+    setLumiMood('wave');
+  } else if (!care.pending) {
+    setLumiMood('idle');
+  }
 }
 
 function onboardingNext(skip = false) {
@@ -658,6 +707,8 @@ const actions = {
   'privacy-delete-dialog': () => privacyModal('delete'),
   'reload-care': () => { state.care.status = 'idle'; render(); },
   'wave-lumi': control => {
+    clearTimeout(lumiIdleTimer);
+    control.classList.remove('is-listening', 'is-thinking');
     if (!playMascot(control.querySelector('img'))) notify('Lumi says hi!');
   },
   'copy-care': async control => {
@@ -948,6 +999,7 @@ document.addEventListener('click', event => {
     const langChoice = document.querySelector('[data-form="care"] [name="language"]')?.value ?? languageOf(state);
     field.value = langChoice === 'id' ? carePromptMeta[idx].idQuestion : carePrompts[idx][1];
     resizeCareInput(field);
+    pulseLumiListening(2400);
     field.focus();
   }
   if (careFollowup !== undefined && !pendingWrite) {
@@ -955,6 +1007,7 @@ document.addEventListener('click', event => {
     if (field) {
       field.value = careFollowup;
       resizeCareInput(field);
+      pulseLumiListening(2400);
       field.focus();
       field.closest('.care-composer')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
@@ -1153,19 +1206,26 @@ const submit = {
     if (empty) empty.hidden = true;
     pending.hidden = false;
     pending.querySelector('[data-care-progress]').textContent = 'Lumi is preparing a reply…';
+    clearTimeout(lumiIdleTimer);
+    setLumiMood('thinking');
     playMascot(pending.querySelector('img'));
     reveal(pending, { y:6, duration:200 });
     pending.scrollIntoView({ block:'nearest' });
     try {
-      const payload = await api('companion', {
-        id:submissionId(form), revision:care.revision, question,
-        language:data.get('language'), includeHistory:data.has('history'),
-      });
+      const beat = motionAllowed() ? new Promise(resolve => setTimeout(resolve, 650)) : Promise.resolve();
+      const [payload] = await Promise.all([
+        api('companion', {
+          id:submissionId(form), revision:care.revision, question,
+          language:data.get('language'), includeHistory:data.has('history'),
+        }),
+        beat,
+      ]);
       delete care.pending;
       care.language = data.get('language');
       updateCare(care, payload);
     } catch (error) {
       delete care.pending;
+      setLumiMood('idle');
       if (state.care === care && routeFromHash(location.hash).name === 'companion') {
         if (!form.isConnected) render();
         const composer = document.querySelector('[data-form="care"]');
@@ -1290,7 +1350,23 @@ function resizeCareInput(field) {
 
 document.addEventListener('input', event => {
   const field = event.target.closest('[data-form="care"] textarea');
-  if (field) resizeCareInput(field);
+  if (!field) return;
+  resizeCareInput(field);
+  if (field.value.trim()) pulseLumiListening(1800);
+  else { clearTimeout(lumiIdleTimer); setLumiMood('idle'); }
+});
+
+document.addEventListener('focusin', event => {
+  const field = event.target.closest('[data-form="care"] textarea');
+  if (field && field.value.trim() && !state.care.pending) pulseLumiListening(1800);
+});
+
+document.addEventListener('focusout', event => {
+  const field = event.target.closest('[data-form="care"] textarea');
+  if (field && !field.value.trim() && !state.care.pending) {
+    clearTimeout(lumiIdleTimer);
+    setLumiMood('idle');
+  }
 });
 
 document.addEventListener('keydown', event => {
