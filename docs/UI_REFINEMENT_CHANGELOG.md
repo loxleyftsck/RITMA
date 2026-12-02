@@ -27,3 +27,7 @@
 - Replaced `cycle/menstrual.webp`, `cycle/follicular.webp`, `cycle/ovulatory.webp`, and `cycle/luteal.webp` with cohesive 3D clay-pastel companion scenes and updated `public/assets/catalog.json`, `docs/ASSET_MANIFEST.md`, and `docs/ASSET_QA_REPORT.md`.
 - Upgraded `.wheel-center` and `.wheel-phase-tag` in `src/styles.css` to a full-bleed circular medallion with a frosted bottom pill badge (removing square cutouts and mobile reverse-order overrides).
 - Fixed directional icon ordering in `link()` and `button()` in `src/components.js` (`<- Back`, `Continue ->`).
+
+## Typography System Upgrade (`Fraunces` + `Plus Jakarta Sans`)
+- Bundled local SIL OFL variable `.woff2` files (`fraunces-latin.woff2` with `SOFT=100, WONK=0` and `plus-jakarta-sans-latin.woff2`) in `public/assets/fonts/` and removed legacy `Literata` and `Be Vietnam Pro` files.
+- Updated `index.html`, `src/styles.css`, and `test/screens.test.js` with font preloads, `@font-face` rules, tabular numerals across calendar/chart/report metrics, and Practical Typography article measure (`65ch`, line-height `1.65`).

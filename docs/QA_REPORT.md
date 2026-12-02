@@ -328,3 +328,12 @@ Re-ran the same 50 prompts over the companion API with the local qwen2.5:7b-inst
 - **Cycle phase artwork & medallion:** Replaced all four static paper/botanical cycle images (`cycle/menstrual.webp`, `cycle/follicular.webp`, `cycle/ovulatory.webp`, `cycle/luteal.webp`, `768×768`) with unified 3D clay-pastel mood companion illustrations and updated `.wheel-center` / `.wheel-phase-tag` in `src/styles.css` so the active artwork fills the circular medallion edge-to-edge above a frosted bottom phase badge without square cutouts.
 - **Directional arrow order:** Fixed `link()` and `button()` in `src/components.js` so leading arrows (`<- Back`, `<- Back to welcome`) and trailing arrows (`Continue ->`, `Get started ->`) render consistently across desktop and mobile.
 - **Browser QA & Tests:** Verified Steps 1–4 across `1280×720` and `360×800` on uncached origin `127.0.0.1:4205` with zero square corners, zero wheel node overlap, zero console errors, zero broken images, and zero horizontal overflow; removed a stray dot glyph inside `.wheel-orbit-rotator` spotted during screenshot review, and verified **55 / 55** passing tests via `npm test`.
+
+## Typography Upgrade — Fraunces (Soft Serif) + Plus Jakarta Sans
+
+**Date** 2 December 2026  
+**Environment** Windows, Node.js 24.19.0, isolated loopback server (`PORT=4206`, temporary encrypted `LUNARA_DB`).
+
+- **Bundled local variable WOFF2 fonts:** Added `public/assets/fonts/fraunces-latin.woff2` (`121,016 B`, variable `wght 400..700`, `SOFT`, `WONK`, `opsz`) + `OFL-Fraunces.txt` and `public/assets/fonts/plus-jakarta-sans-latin.woff2` (`27,348 B`, variable `wght 400..700`) + `OFL-PlusJakartaSans.txt`; removed unused `literata-latin.woff2` and `be-vietnam-pro-latin-*.woff2`.
+- **Typographic hierarchy & numeric alignment:** Enabled `"SOFT" 100, "WONK" 0` on Fraunces headings/display figures, applied `font-variant-numeric: tabular-nums` across calendar dates, BBT chart axes, dial figures, and report tables, and set `1.55` body / `1.65` (`max-width: 65ch`) reading rhythm for editorial articles in [styles.css](src/styles.css) & [index.html](index.html).
+- **Browser QA & Tests:** Verified HTTP `200` (`font/woff2`) same-origin loading of both WOFF2 fonts with `0` CSP/console errors across `1440×900` Welcome, `390×844` Welcome, `1280×720` Onboarding wheel, Register, `#/home`, and `#/insights` (`0` horizontal overflow), and all **55 / 55** tests pass via `npm test`.

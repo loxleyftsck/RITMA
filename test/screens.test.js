@@ -157,8 +157,8 @@ test('local server serves application entry points and artwork', async () => {
       ['/', 'text/html'], ['/src/app.js', 'text/javascript'], ['/src/styles.css', 'text/css'],
       ['/assets/catalog.json', 'application/json'], ['/assets/editorial/hero-fabric.webp', 'image/webp'],
       ['/assets/care/lumi-wave.gif?play=1', 'image/gif'], ['/assets/care/lumi-thinking.gif', 'image/gif'],
-      ['/assets/fonts/literata-latin.woff2', 'font/woff2'],
-      ...[400,600,700].map(weight => [`/assets/fonts/be-vietnam-pro-latin-${weight}.woff2`, 'font/woff2']),
+      ['/assets/fonts/fraunces-latin.woff2', 'font/woff2'],
+      ['/assets/fonts/plus-jakarta-sans-latin.woff2', 'font/woff2'],
     ]) {
       const response = await fetch(origin + path);
       assert.equal(response.status, 200, path);
