@@ -534,3 +534,46 @@ test('Insights Storytelling Hub renders Body Stories, SVG rhythm curve, Symptom 
   assert.match(idMarkup, /Persiapan konsultasi dokter/);
   assert.match(idMarkup, /Terenkripsi lokal di perangkat ini/);
 });
+
+test('Home renders Phase-Adaptive Companion Hero, SVG progress ring, empathetic whispers, and mood validation', () => {
+  const today = dateKey(new Date());
+  const d11 = new Date();
+  d11.setDate(d11.getDate() - 10);
+  const start = dateKey(d11);
+  const fertileHome = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    mood: 'Radiant',
+    cycles: [{ start, end: start }],
+    moods: [{ date: today, mood: 'Radiant', energy: 4, stress: 2 }],
+    analysis: {
+      cycle: { phaseToday: 'undetermined', estimatedPhase: { phase: 'fertile', cycleDay: 11 }, medianDays: 28, next: { status: 'estimated', from: today, to: today } },
+      wellness: {},
+    },
+  });
+  assert.match(fertileHome, /class="surface cycle-glance" data-phase="fertile"/);
+  assert.match(fertileHome, /class="cycle-progress-svg"[\s\S]*class="cycle-ring-fill"/);
+  assert.match(fertileHome, /class="cycle-companion-art" src="\/assets\/cycle\/ovulatory\.webp"[^>]*alt=""/);
+  assert.match(fertileHome, /Bright, expressive window — enjoy your rhythm\./);
+  assert.match(fertileHome, /class="mood-validation">Love that bright energy today\./);
+
+  const idMenstrual = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    mood: 'Tired',
+    account: { consent: true, language: 'id' },
+    cycles: [{ start: today, end: today }],
+    moods: [{ date: today, mood: 'Tired' }],
+    analysis: { cycle: { phaseToday: 'recorded-menstrual-day', next: { status: 'insufficient-history' } }, wellness: {} },
+  });
+  assert.match(idMenstrual, /class="surface cycle-glance" data-phase="menstrual"/);
+  assert.match(idMenstrual, /Istirahat lembut dan jaga kehangatan tubuh hari ini\./);
+  assert.match(idMenstrual, /Istirahat juga berarti — jalani hari ini pelan-pelan saja\./);
+
+  const pausedNeutral = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    account: { consent: false },
+    cycles: [{ start, end: start }],
+    analysis: { cycle: { phaseToday: 'recorded-menstrual-day', next: { status: 'estimated', from: today, to: today } }, wellness: {} },
+  });
+  assert.match(pausedNeutral, /class="surface cycle-glance" data-phase="neutral"/);
+  assert.match(pausedNeutral, /onboarding\/self-care\.webp/);
+});

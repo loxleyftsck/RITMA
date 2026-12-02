@@ -430,36 +430,124 @@ img { display: block; max-width: 100%; }
 .home-col > .surface, .prose, .calendar, .phase-list, .history { padding: clamp(1rem, 2.5vw, 1.5rem); }
 .section-top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
 .section-top > span, .story span { color: var(--subtle); font-size: .86rem; }
-.cycle-glance { align-self: stretch; text-align: center; background: radial-gradient(ellipse at 42% 28%, #fffafd, #fce1ed); }
+[data-phase="menstrual"] {
+  --phase-bg: linear-gradient(150deg, #fffdfd 18%, #ffe4ef 70%, #ffd8e8);
+  --phase-accent: #cf5389;
+  --phase-pill-bg: #fff7fa;
+  --phase-pill-border: #efc5d7;
+  --phase-pill-ink: #762747;
+}
+[data-phase="follicular"] {
+  --phase-bg: linear-gradient(150deg, #fffdfd 18%, #f1ebff 70%, #e7ddff);
+  --phase-accent: #825fc4;
+  --phase-pill-bg: #f8f5ff;
+  --phase-pill-border: #d7c7f5;
+  --phase-pill-ink: #4f3585;
+}
+[data-phase="fertile"] {
+  --phase-bg: linear-gradient(150deg, #fffdfd 18%, #eaf8f0 70%, #dcf3e6);
+  --phase-accent: #3e8c61;
+  --phase-pill-bg: #f3fbf6;
+  --phase-pill-border: #bfe0cb;
+  --phase-pill-ink: #255a3d;
+}
+[data-phase="luteal"] {
+  --phase-bg: linear-gradient(150deg, #fffdfd 18%, #fff1e5 70%, #ffe5d0);
+  --phase-accent: #cf7d4c;
+  --phase-pill-bg: #fff8f2;
+  --phase-pill-border: #efd1b8;
+  --phase-pill-ink: #7d4423;
+}
+[data-phase="neutral"] {
+  --phase-bg: linear-gradient(150deg, #fffafd 30%, #fce8f2);
+  --phase-accent: var(--mauve);
+  --phase-pill-bg: #fffbfd;
+  --phase-pill-border: var(--line);
+  --phase-pill-ink: var(--pressed);
+}
+.cycle-glance { align-self: stretch; text-align: left; background: var(--phase-bg, radial-gradient(ellipse at 42% 28%, #fffafd, #fce1ed)); }
 .cycle-glance .section-top .action { padding-inline: .25rem; font-size: .8rem; }
-.cycle-dial { display: grid; place-items: center; position: relative; width: min(100%, 19rem); height: clamp(7.6rem, 24vw, 10.6rem); margin: 0 auto .35rem; }
-.cycle-orbit { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-.cycle-dial > div { position: relative; display: grid; justify-items: center; line-height: 1; }
-.cycle-dial span { font-size: .82rem; font-weight: 650; }
-.cycle-dial strong, .report-dial strong { font: 500 clamp(2.15rem, 10vw, 3.4rem)/1.04 var(--serif); letter-spacing: -.04em; }
-.cycle-dial .icon { color: var(--mauve); width: 2.1rem; height: 2.1rem; }
-.cycle-glance p { margin: .27rem 0 0; font-size: .88rem; }
-.cycle-glance .cycle-day-note { font-weight: 650; }
+.cycle-hero-split {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .95rem;
+  margin-top: .65rem;
+}
+.cycle-ring-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 6.4rem;
+  height: 6.4rem;
+  flex-shrink: 0;
+}
+.cycle-orbit {
+  position: absolute;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  object-fit: contain;
+  opacity: .42;
+  pointer-events: none;
+}
+.cycle-progress-svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.cycle-ring-track { fill: none; stroke: #ffffffcc; stroke-width: 6.5; }
+.cycle-ring-fill {
+  fill: none;
+  stroke: var(--phase-accent, var(--mauve));
+  stroke-width: 6.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 420ms var(--ease-organic);
+}
+.cycle-companion-medallion {
+  position: absolute;
+  z-index: 2;
+  width: 74%;
+  height: 74%;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid #fff;
+  background: #fff8fb;
+  box-shadow: 0 8px 18px #381a3118;
+}
+.cycle-companion-art { width: 100%; height: 100%; object-fit: cover; }
+.cycle-hero-info { min-width: 0; display: grid; gap: .2rem; align-content: center; }
+.cycle-dial { display: flex; align-items: baseline; position: relative; margin: 0; }
+.cycle-dial > div { position: relative; display: flex; align-items: baseline; gap: .38rem; line-height: 1; }
+.cycle-dial span { font-size: .88rem; font-weight: 650; color: var(--subtle); }
+.cycle-dial strong, .report-dial strong { font: 500 clamp(2.15rem, 6vw, 2.85rem)/1 var(--serif); letter-spacing: -.04em; color: var(--ink); }
+.cycle-dial .icon { color: var(--phase-accent, var(--mauve)); width: 2rem; height: 2rem; }
+.cycle-glance p { margin: 0; font-size: .86rem; }
+.cycle-glance .cycle-day-note { font-weight: 600; font-size: .8rem; color: var(--subtle); }
 .cycle-glance .cycle-phase-pill {
   display: inline-flex;
   justify-content: center;
-  margin-top: .5rem;
-  padding: .24rem .72rem;
+  width: fit-content;
+  margin-top: .25rem;
+  padding: .22rem .68rem;
   border-radius: 999px;
-  background: #fffbfd;
-  border: 1px solid var(--line);
-  color: var(--pressed);
-  font-size: .8rem;
-  font-weight: 600;
+  background: var(--phase-pill-bg, #fffbfd);
+  border: 1px solid var(--phase-pill-border, var(--line));
+  color: var(--phase-pill-ink, var(--pressed));
+  font-size: .78rem;
+  font-weight: 650;
 }
-.cycle-estimate { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .8rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .95rem; background: var(--paper); text-align: left; }
+.cycle-glance .cycle-whisper { margin-top: .22rem; font-size: .83rem; color: var(--subtle); line-height: 1.4; }
+.cycle-estimate { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-top: .75rem; padding: .52rem .72rem; border: 1px solid var(--line); border-radius: .95rem; background: #ffffffdc; backdrop-filter: blur(8px); text-align: left; }
 .cycle-estimate strong, .cycle-estimate > span { font-size: .78rem; }
 .cycle-estimate > span { padding: .2rem .45rem; border: 1px dashed var(--mauve); border-radius: .45rem; color: var(--pressed); }
-.cycle-estimate p { color: var(--subtle); }
-.cycle-actions { margin-top: .7rem; }
+.cycle-estimate p { color: var(--subtle); font-size: .84rem; }
+.cycle-actions { margin-top: .68rem; }
 .cycle-actions .action { width: 100%; }
 .today-insight {
-  background: linear-gradient(150deg, #fffdf9, #fff0f7 68%, #f4ebfc);
+  background: var(--phase-bg, linear-gradient(150deg, #fffdf9, #fff0f7 68%, #f4ebfc));
 }
 .today-insight-body {
   display: grid;
@@ -502,6 +590,7 @@ img { display: block; max-width: 100%; }
 .today-checkin span { padding: .26rem .58rem; border-radius: 999px; background: var(--faint); color: var(--pressed); font-size: .77rem; font-weight: 600; }
 .today-checkin .today-energy { background: var(--sage-tint); color: var(--sage-ink); }
 .today-checkin .today-stress { background: var(--rose-tint); color: var(--mauve); }
+.today-checkin .mood-validation { flex: 1 0 100%; margin: .18rem 0 0; font-size: .81rem; color: var(--subtle); }
 .today-logs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .68rem; }
 .today-log { display: flex; align-items: center; gap: clamp(.42rem, 1.5vw, .75rem); padding: clamp(.65rem, 1.8vw, .85rem); min-width: 0; min-height: 70px; color: var(--ink); text-align: left; }
 .today-log[data-log-kind="symptoms"] { background: linear-gradient(155deg, #fffafd, #ffedf3); }
@@ -533,7 +622,21 @@ img { display: block; max-width: 100%; }
 .today-week .insight-day-detail { min-height: 0; margin-top: .6rem; }
 .today-week-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
 .today-week-actions .action { min-height: 44px; padding-inline: .6rem; font-size: .78rem; }
-.today-care { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; color: var(--ink); background: linear-gradient(135deg, #fff0f6, #f7eafa); }
+.today-care { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; color: var(--ink); background: linear-gradient(135deg, #fff2f8, #f2e8fc); }
+.care-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: .42rem; }
+.care-badge {
+  padding: .12rem .5rem;
+  border-radius: 999px;
+  border: 1px solid #dccbef;
+  background: #f6efff;
+  color: #5d3d8b;
+  font-size: .7rem;
+  font-weight: 700;
+}
+.reduce-motion .cycle-ring-fill { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .cycle-ring-fill { transition: none; }
+}
 .care-avatar-halo {
   display: grid;
   place-items: center;
@@ -1565,12 +1668,18 @@ dialog > p { margin-bottom: .75rem; }
   .today-logs { order: 4; }
   .today-insight { order: 5; }
   .today-care { order: 6; }
-  .home-col > .surface { padding: .9rem; }
-  .home-date-pill { margin-bottom: .35rem; font-size: .76rem; }
-  .cycle-glance .cycle-dial { height: clamp(6.9rem, 31vw, 8.15rem); }
+  .home-col > .surface { padding: .85rem .9rem; }
+  .home-heading { margin-bottom: .7rem; }
+  .home-heading h1 { font-size: clamp(1.52rem, 6.2vw, 1.98rem); }
+  .home-date-pill { margin-bottom: .28rem; padding: .18rem .65rem; font-size: .74rem; }
+  .cycle-hero-split { gap: .75rem; margin-top: .5rem; }
+  .cycle-ring-wrap { width: 5.2rem; height: 5.2rem; }
+  .cycle-dial strong { font-size: 2.05rem; }
+  .cycle-estimate { margin-top: .55rem; padding: .44rem .64rem; }
+  .cycle-actions { margin-top: .5rem; }
   .check-in .choice-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .3rem; }
-  .check-in .choice { min-height: 3.9rem; padding: .24rem .08rem; font-size: .69rem; border-radius: .85rem; }
-  .check-in .choice-icon { width: 2rem; height: 2rem; }
+  .check-in .choice { min-height: 3.75rem; padding: .22rem .08rem; font-size: .69rem; border-radius: .85rem; }
+  .check-in .choice-icon { width: 1.9rem; height: 1.9rem; }
   .today-insight-body { grid-template-columns: 3.15rem minmax(0, 1fr); gap: .65rem; }
   .insight-companion-art { width: 3.15rem; height: 3.15rem; }
   .report-dashboard { grid-template-columns: minmax(0, 1fr); }

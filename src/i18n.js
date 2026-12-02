@@ -262,6 +262,16 @@ const id = {
   'Cycle timeline': 'Linimasa siklus',
   'Summary ready for your clinician': 'Ringkasan siap untuk konsultasi klinis Anda',
   'Correlations group saved logs by days since each logged period start.': 'Korelasi mengelompokkan catatan Anda berdasarkan jumlah hari sejak tanggal mulai haid yang tercatat.',
+  'Rest softly and stay cozy today.': 'Istirahat lembut dan jaga kehangatan tubuh hari ini.',
+  'Fresh energy is building — move at your own pace.': 'Energi segar mulai tumbuh — melangkahlah sesuai ritmemu.',
+  'Bright, expressive window — enjoy your rhythm.': 'Masa yang cerah dan ekspresif — nikmati ritmemu hari ini.',
+  'Cozy wind-down — be extra gentle with yourself.': 'Waktunya melambat nyaman — bersikaplah lebih lembut pada diri sendiri.',
+  'One calm space for your cycle and everyday care.': 'Satu ruang tenang untuk siklus dan perawatan dirimu.',
+  'Love that bright energy today.': 'Senang melihat energi cerahmu hari ini.',
+  'Steady and grounded — lovely pace.': 'Tenang dan seimbang — ritme yang indah hari ini.',
+  'Be extra gentle with yourself today.': 'Bersikaplah lebih lembut pada diri sendiri hari ini.',
+  'Rest counts too — take things slow.': 'Istirahat juga berarti — jalani hari ini pelan-pelan saja.',
+  'Sending warmth. Small steps are enough today.': 'Mengirim kehangatan. Langkah kecil sudah cukup hari ini.',
 };
 
 export function t(text, lang = 'en') {

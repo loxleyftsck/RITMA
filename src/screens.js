@@ -282,6 +282,29 @@ function onboarding(image, state) {
   </div>`;
 }
 
+function homePhaseTheme(analysis, paused) {
+  if (paused) return 'neutral';
+  if (analysis?.cycle?.phaseToday === 'recorded-menstrual-day') return 'menstrual';
+  const est = analysis?.cycle?.estimatedPhase?.phase;
+  return ['menstrual', 'follicular', 'fertile', 'luteal'].includes(est) ? est : 'neutral';
+}
+
+const phaseWhispers = {
+  menstrual: 'Rest softly and stay cozy today.',
+  follicular: 'Fresh energy is building — move at your own pace.',
+  fertile: 'Bright, expressive window — enjoy your rhythm.',
+  luteal: 'Cozy wind-down — be extra gentle with yourself.',
+  neutral: 'One calm space for your cycle and everyday care.',
+};
+
+const moodValidations = {
+  Radiant: 'Love that bright energy today.',
+  Calm: 'Steady and grounded — lovely pace.',
+  Tender: 'Be extra gentle with yourself today.',
+  Tired: 'Rest counts too — take things slow.',
+  Low: 'Sending warmth. Small steps are enough today.',
+};
+
 function phaseCompanionAsset(analysis) {
   if (analysis?.cycle?.phaseToday === 'recorded-menstrual-day') return 'cycle/menstrual';
   const est = analysis?.cycle?.estimatedPhase?.phase;
@@ -298,16 +321,34 @@ function cycleAtAGlance(image, state, today, paused) {
   const day = value => Date.parse(value + 'T00:00:00Z') / 86_400_000;
   const elapsed = latest ? day(today) - day(latest.start) + 1 : null;
   const next = state.analysis?.cycle.next;
+  const phaseTheme = homePhaseTheme(state.analysis, paused);
+  const cycleLen = Math.max(14, Math.round(state.analysis?.cycle?.medianDays || state.account?.cycleLength || 28));
+  const circumference = 276.46;
+  const progress = elapsed ? Math.min(1, Math.max(0.06, elapsed / cycleLen)) : 0;
+  const dashOffset = (circumference * (1 - progress)).toFixed(2);
   const periodAction = !latest ? t('Log first period', lang) : latest.end === null || latest.end >= today ? t('Edit period', lang) : t('Log period', lang);
-  return `<section class="surface cycle-glance" aria-labelledby="today-cycle">
+  const companionId = paused ? 'onboarding/self-care' : phaseCompanionAsset(state.analysis);
+  const whisper = elapsed && !paused ? t(phaseWhispers[phaseTheme], lang) : '';
+  return `<section class="surface cycle-glance" data-phase="${phaseTheme}" aria-labelledby="today-cycle">
     <div class="section-top"><h2 id="today-cycle">${t('Your cycle', lang)}</h2>${link('cycle', t('Calendar', lang), { glyph:'chevron' })}</div>
-    <div class="cycle-dial">
-      ${image('editorial/chiffon-orbit', { className:'cycle-orbit', eager:true, decorative:true })}
-      <div>${elapsed ? `<span>${t('Day', lang)}</span><strong>${elapsed}</strong>` : icon('cycle')}</div>
+    <div class="cycle-hero-split">
+      <div class="cycle-ring-wrap">
+        ${image('editorial/chiffon-orbit', { className:'cycle-orbit', eager:true, decorative:true })}
+        <svg class="cycle-progress-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="cycle-ring-track" cx="50" cy="50" r="44" />
+          ${elapsed ? `<circle class="cycle-ring-fill" cx="50" cy="50" r="44" stroke-dasharray="${circumference}" stroke-dashoffset="${dashOffset}" />` : ''}
+        </svg>
+        <div class="cycle-companion-medallion">${image(companionId, { className:'cycle-companion-art', eager:true, decorative:true })}</div>
+      </div>
+      <div class="cycle-hero-info">
+        <div class="cycle-dial"><div>${elapsed ? `<span>${t('Day', lang)}</span><strong>${elapsed}</strong>` : icon('cycle')}</div></div>
+        ${elapsed ? `<p class="cycle-day-note">${t('Since last logged start', lang)}</p>` : ''}
+        ${paused
+          ? `<p class="cycle-whisper">${t('Tracking is paused.', lang)}</p>`
+          : `<p class="${elapsed ? 'cycle-phase-pill' : 'cycle-whisper'}">${elapsed ? phaseLabel(state.analysis, lang) : t('Saved period starts appear here.', lang)}</p>${whisper ? `<p class="cycle-whisper">${escapeHtml(whisper)}</p>` : ''}`}
+      </div>
     </div>
-    ${elapsed ? `<p class="cycle-day-note">${t('Since last logged start', lang)}</p>` : ''}
-    ${paused ? `<p>${t('Tracking is paused.', lang)}</p><div class="cycle-actions">${link('privacy', t('Manage tracking', lang), { style:'secondary' })}</div>` : `
-      <p${elapsed ? ' class="cycle-phase-pill"' : ''}>${elapsed ? phaseLabel(state.analysis, lang) : t('Saved period starts appear here.', lang)}</p>
+    ${paused ? `<div class="cycle-actions">${link('privacy', t('Manage tracking', lang), { style:'secondary' })}</div>` : `
       ${latest ? `<div class="cycle-estimate"><div><strong>${t('Next period', lang)}</strong><p>${next?.status === 'estimated' ? `${formatDate(next.from)} – ${formatDate(next.to)}` : (estimateReasons[next?.status] ?? estimateReasons['insufficient-history'])}</p></div>${next?.status === 'estimated' ? `<span>${t('Estimate', lang)}</span>` : ''}</div>` : ''}
       <div class="cycle-actions">${button('today-period-dialog', periodAction, { glyph:periodAction === t('Edit period', lang) ? 'calendar' : 'plus' })}</div>`}
   </section>`;
@@ -402,11 +443,12 @@ function home(image, state) {
   const habitsStatus = habitToday || medsToday
     ? [habitToday?.waterGlasses != null ? `${habitToday.waterGlasses} gl` : '', habitToday?.weightKg != null ? `${habitToday.weightKg} kg` : '', medsToday ? `${medsToday} med` : ''].filter(Boolean).join(' · ')
     : t('No entry today', lang);
+  const phaseTheme = homePhaseTheme(state.analysis, paused);
   return `<div class="home-heading"><p class="home-date-pill"><time datetime="${today}">${displayDay}</time>${goalMode !== 'cycle' ? ` · <span>${escapeHtml(goalModes.find(([k]) => k === goalMode)?.[1] ?? '')}</span>` : ''}</p>${heading(t('Welcome', lang) + name + '.')}</div>
-    <div class="home-grid">
+    <div class="home-grid" data-phase="${phaseTheme}">
       <div class="home-col home-col--left">
         ${cycleAtAGlance(image, state, today, paused)}
-        ${paused ? '' : `<section class="surface prose today-insight" aria-labelledby="daily-insight-heading">
+        ${paused ? '' : `<section class="surface prose today-insight" data-phase="${phaseTheme}" aria-labelledby="daily-insight-heading">
           <div class="section-top"><h2 id="daily-insight-heading">${t('Daily insight', lang)}</h2>${wellbeing?.score != null ? `<span class="estimate-tag">Well-being ${wellbeing.score}/100 · ${wellbeing.label}</span>` : ''}</div>
           <div class="today-insight-body">
             ${image(phaseCompanionAsset(state.analysis), { className: 'insight-companion-art', decorative: true, eager: true })}
@@ -416,12 +458,12 @@ function home(image, state) {
             </div>
           </div>
         </section>`}
-        <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}"><span class="care-avatar-halo">${image('care/lumi', { decorative:true })}</span><div><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><p>${paused ? t('Read your previous conversations.', lang) : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
+        <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}"><span class="care-avatar-halo">${image('care/lumi', { decorative:true })}</span><div><div class="care-title-row"><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><span class="care-badge">AI Care</span></div><p>${paused ? t('Read your previous conversations.', lang) : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
       </div>
       <div class="home-col home-col--right">
         <section class="surface check-in"><div class="section-top"><h2>${t('Daily check-in', lang)}</h2>${link('mood', t(paused ? 'View mood history' : 'Mood details', lang), { glyph:'chevron' })}</div>
           <div class="choice-grid">${moodChoices(image, state.mood, paused, lang)}</div>
-          <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(t(checkIn.mood, lang))} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">${t('Energy', lang)} ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">${t('Stress', lang)} ${checkIn.stress}/5</span>`}` : ''}</div>
+          <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(t(checkIn.mood, lang))} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">${t('Energy', lang)} ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">${t('Stress', lang)} ${checkIn.stress}/5</span>`}${moodValidations[checkIn.mood] ? `<p class="mood-validation">${escapeHtml(t(moodValidations[checkIn.mood], lang))}</p>` : ''}` : ''}</div>
         </section>
         ${renderTodayWeek(image, state, today)}
         <section class="today-logs" aria-label="Daily logs">
