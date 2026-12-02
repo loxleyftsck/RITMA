@@ -614,3 +614,64 @@ test('Comfort theme picker, night dark logo, discreet privacy blur control, and 
   });
   assert.match(cvdInsights, /class="phase-meter-label"><svg class="icon"[\s\S]*Energy[\s\S]*class="phase-meter-label"><svg class="icon"[\s\S]*Stress/);
 });
+
+test('Lumi AI Care renders redesigned companion sanctuary, contextual follow-ups, safety cards, and ID labels', () => {
+  const emptyEn = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    care: { status: 'ready', language: 'en', turns: [] },
+    analysis: { cycle: { loggedPeriods: 2, phaseToday: 'follicular', estimatedPhase: { phase: 'follicular' } } },
+  });
+  assert.match(emptyEn, /class="care-trust-pill">[\s\S]*Private · On-device/);
+  assert.match(emptyEn, /class="care-phase-badge">Estimated follicular phase/);
+  assert.equal([...emptyEn.matchAll(/class="action secondary care-prompt-card" type="button" data-care-prompt="/g)].length, 4);
+  assert.match(emptyEn, /class="care-history-pill"><input type="checkbox" name="history">/);
+  assert.match(emptyEn, /<select name="language"/);
+
+  const eduTurn = {
+    question: 'What do cycle phases mean?',
+    language: 'en',
+    reply: {
+      kind: 'education',
+      topic: 'phases',
+      provider: 'library',
+      sources: [{ title: 'OWH', url: 'https://womenshealth.gov/pregnancy/menstrual-cycle' }],
+      paragraphs: ['Phases explained.'],
+      context: { asOf: '2026-12-02', lines: ['Saved periods: 2'] },
+    },
+  };
+  const popEn = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    care: { status: 'ready', language: 'en', turns: [eduTurn] },
+  });
+  assert.match(popEn, /data-action="copy-care"/);
+  assert.match(popEn, /Reviewed guide/);
+  assert.match(popEn, /Saved history included/);
+  assert.match(popEn, /class="action secondary care-followup-chip" data-care-followup="/);
+  assert.doesNotMatch(popEn, /data-care-prompt=/);
+  assert.match(popEn, /href="#\/insights">Open Insights/);
+
+  const boundaryReply = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    care: { status: 'ready', language: 'en', turns: [{ question: 'Am I pregnant?', language: 'en', reply: { kind: 'boundary', topic: null, provider: 'safety', sources: [], paragraphs: ['Consult a clinician.'], context: null } }] },
+  });
+  assert.match(boundaryReply, /class="care-answer care-boundary"/);
+  assert.match(boundaryReply, /Clinician guidance/);
+  assert.match(boundaryReply, /href="#\/report">Open Health report/);
+
+  const urgentReply = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    care: { status: 'ready', language: 'en', turns: [{ question: 'Severe pain', language: 'en', reply: { kind: 'urgent', topic: null, provider: 'safety', sources: [], paragraphs: ['Seek care now.'], context: null } }] },
+  });
+  assert.match(urgentReply, /class="care-answer care-urgent"/);
+  assert.match(urgentReply, /Safety notice/);
+
+  const emptyId = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    care: { status: 'ready', language: 'id', turns: [] },
+  });
+  assert.match(emptyId, /Lumi · Pendamping kesehatan/);
+  assert.match(emptyId, /Privat · Lokal di perangkat/);
+  assert.match(emptyId, /Sertakan ringkasanku/);
+  assert.match(emptyId, /Hai, aku Lumi\./);
+});

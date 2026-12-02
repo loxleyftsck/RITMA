@@ -7,7 +7,7 @@ import {
   observeReveals, runAnimation, staggerReveal, successState, toastEnter,
 } from './motion.js';
 import { reminderDue } from './reminders.js';
-import { careDraft, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
+import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 
 const app = document.querySelector('#app');
@@ -660,6 +660,18 @@ const actions = {
   'wave-lumi': control => {
     if (!playMascot(control.querySelector('img'))) notify('Lumi says hi!');
   },
+  'copy-care': async control => {
+    const article = control.closest('.care-answer');
+    if (!article) return;
+    const blocks = [...article.querySelectorAll('[data-care-text]')].map(node => node.textContent.trim()).filter(Boolean);
+    const contextLines = [...article.querySelectorAll('.care-context li')].map(node => node.textContent.trim()).filter(Boolean);
+    const text = [...blocks, ...contextLines].join('\n\n');
+    if (!text) return;
+    try {
+      await navigator.clipboard?.writeText(text);
+    } catch {}
+    notify(t('Reply copied.', languageOf(state)));
+  },
   'show-report-options': () => document.querySelector('[data-form="report"] [name="from"]')?.focus(),
   'clear-care-dialog': () => modal('Clear conversation?', `<p>This removes the saved messages and included summaries from your account’s active database.</p>
     <div class="actions">${button('clear-care', 'Clear conversation')}${button('close-dialog', 'Keep conversation', { style:'secondary' })}</div>`),
@@ -901,9 +913,9 @@ document.addEventListener('click', event => {
     }
     return;
   }
-  const control = event.target.closest('button[data-action],button[data-mood],button[data-date],button[data-care-prompt],button[data-period-start]');
+  const control = event.target.closest('button[data-action],button[data-mood],button[data-date],button[data-care-prompt],button[data-care-followup],button[data-period-start]');
   if (!control) return;
-  const { action, mood, date, carePrompt, periodStart } = control.dataset;
+  const { action, mood, date, carePrompt, careFollowup, periodStart } = control.dataset;
   if (action && ['remove-period', 'logout', 'clear-care', 'kick-save', 'confirm-import', 'toggle-language'].includes(action)) write(actions[action], control);
   else if (action && !(pendingWrite && action === 'close-dialog')) actions[action]?.(control);
   if (periodStart) periodModal(periodStart);
@@ -932,8 +944,20 @@ document.addEventListener('click', event => {
   }
   if (carePrompt !== undefined && !pendingWrite) {
     const field = document.querySelector('[data-form="care"] textarea');
-    field.value = carePrompts[Number(carePrompt)][1];
+    const idx = Number(carePrompt);
+    const langChoice = document.querySelector('[data-form="care"] [name="language"]')?.value ?? languageOf(state);
+    field.value = langChoice === 'id' ? carePromptMeta[idx].idQuestion : carePrompts[idx][1];
+    resizeCareInput(field);
     field.focus();
+  }
+  if (careFollowup !== undefined && !pendingWrite) {
+    const field = document.querySelector('[data-form="care"] textarea');
+    if (field) {
+      field.value = careFollowup;
+      resizeCareInput(field);
+      field.focus();
+      field.closest('.care-composer')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
   }
 });
 
@@ -1124,6 +1148,7 @@ const submit = {
     care.pending = question;
     input.readOnly = true;
     input.value = '';
+    resizeCareInput(input);
     pending.querySelector('[data-care-message]').textContent = question;
     if (empty) empty.hidden = true;
     pending.hidden = false;
@@ -1255,6 +1280,17 @@ document.addEventListener('change', event => {
   explorer.querySelector('[data-interval-days]').textContent = selected.value;
   explorer.querySelector('[data-interval-dates]').textContent = selected.dataset.dates;
   explorer.querySelector('[data-interval-comparison]').textContent = selected.dataset.comparison;
+});
+
+function resizeCareInput(field) {
+  if (!field) return;
+  field.style.height = 'auto';
+  field.style.height = `${Math.min(Math.max(field.scrollHeight, 44), 136)}px`;
+}
+
+document.addEventListener('input', event => {
+  const field = event.target.closest('[data-form="care"] textarea');
+  if (field) resizeCareInput(field);
 });
 
 document.addEventListener('keydown', event => {

@@ -1358,6 +1358,94 @@ export const carePrompts = [
   ['Log symptoms', 'How should I log period pain or symptoms?'],
 ];
 
+export const carePromptMeta = [
+  {
+    icon: 'cycle',
+    tone: 'blush',
+    subtitle: 'Learn how cycle length is measured.',
+    idTitle: 'Hitungan siklus',
+    idSubtitle: 'Pahami cara menghitung panjang siklus.',
+    idQuestion: 'Bagaimana cara menghitung jarak antar awal haid?',
+  },
+  {
+    icon: 'calendar',
+    tone: 'lavender',
+    subtitle: 'Why predicted windows can shift.',
+    idTitle: 'Cara kerja estimasi',
+    idSubtitle: 'Mengapa rentang perkiraan bisa bergeser.',
+    idQuestion: 'Bagaimana cara kerja perkiraan jadwal haid?',
+  },
+  {
+    icon: 'insights',
+    tone: 'sage',
+    subtitle: 'Explain your own saved records.',
+    idTitle: 'Ringkasan catatanku',
+    idSubtitle: 'Jelaskan riwayat yang sudah tersimpan.',
+    idQuestion: 'Bisakah kamu meringkas catatan siklus saya?',
+  },
+  {
+    icon: 'note',
+    tone: 'peach',
+    subtitle: 'Checklist & questions for clinicians.',
+    idTitle: 'Persiapan ke dokter',
+    idSubtitle: 'Daftar catatan & pertanyaan konsultasi.',
+    idQuestion: 'Bagaimana cara mempersiapkan konsultasi dokter?',
+  },
+  {
+    icon: 'spark',
+    tone: 'lavender',
+    subtitle: 'Menstrual, follicular, ovulation & luteal.',
+    idTitle: 'Fase siklus',
+    idSubtitle: 'Mengenal fase menstruasi hingga luteal.',
+    idQuestion: 'Apa arti dari fase-fase dalam siklus haid?',
+  },
+  {
+    icon: 'symptom-drop',
+    tone: 'blush',
+    subtitle: 'Track cramps, flow & timing patterns.',
+    idTitle: 'Catat gejala',
+    idSubtitle: 'Pantau kram, aliran darah, dan waktunya.',
+    idQuestion: 'Bagaimana cara mencatat nyeri haid atau gejala lain?',
+  },
+];
+
+const topicPromptFollowUps = {
+  cycle: [4, 1],
+  phases: [5, 0],
+  estimate: [0, 3],
+  symptoms: [3, 2],
+  mood: [2, 3],
+  sleep: [2, 3],
+  visit: [2, 5],
+  history: [3, 0],
+  other: [4, 3],
+};
+
+const topicActionMap = {
+  cycle: { href: 'cycle', label: 'Open Cycle tracker', glyph: 'cycle' },
+  phases: { href: 'insights', label: 'Open Insights', glyph: 'insights' },
+  estimate: { href: 'cycle', label: 'Open Cycle tracker', glyph: 'calendar' },
+  symptoms: { href: 'symptoms', label: 'Log a symptom', glyph: 'symptom-drop' },
+  mood: { href: 'mood', label: 'Open Mood tracker', glyph: 'heart' },
+  sleep: { href: 'sleep', label: 'Open Sleep tracker', glyph: 'sleep-stars' },
+  visit: { href: 'report', label: 'Open Health report', glyph: 'note' },
+  history: { href: 'insights', label: 'Open Insights', glyph: 'insights' },
+  other: { href: 'wellness', label: 'Open Wellness library', glyph: 'book' },
+};
+
+function careFollowUps(topic, kind, lang = 'en') {
+  if (kind === 'urgent') return { chips: [], action: null };
+  const action = kind === 'boundary'
+    ? { href: 'report', label: 'Open Health report', glyph: 'note' }
+    : (topicActionMap[topic] ?? topicActionMap.other);
+  const indices = kind === 'boundary' ? [3, 2] : (topicPromptFollowUps[topic] ?? topicPromptFollowUps.other);
+  const chips = indices.map(i => {
+    const meta = carePromptMeta[i];
+    return [lang === 'id' ? meta.idTitle : carePrompts[i][0], lang === 'id' ? meta.idQuestion : carePrompts[i][1]];
+  });
+  return { chips, action };
+}
+
 function visiblePromptIndices(state) {
   const goal = state.account?.goalMode;
   const phase = state.analysis?.cycle?.estimatedPhase?.phase;
@@ -1367,40 +1455,62 @@ function visiblePromptIndices(state) {
   return [0, 1, 2, 3];
 }
 
-function careTurn(turn, last, emblem) {
+function careTurn(turn, last, emblem, uiLang = 'en', paused = false) {
   const { reply } = turn;
-  const label = { urgent:'Seek care now', boundary:'Talk with a healthcare professional', education:'Lumi' }[reply.kind];
-  const sourceList = reply.sources.length ? `<details class="care-citations"><summary>Sources (${reply.sources.length})</summary><ul class="care-sources">${reply.sources.map(source => `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`).join('')}</ul></details>` : '';
+  const label = { urgent: 'Seek care now', boundary: 'Talk with a healthcare professional', education: 'Lumi' }[reply.kind];
+  const kindIcon = reply.kind === 'urgent' ? 'alert' : reply.kind === 'boundary' ? 'shield' : 'spark';
+  const kindTag = reply.kind === 'urgent'
+    ? 'Safety notice'
+    : reply.kind === 'boundary'
+      ? 'Clinician guidance'
+      : reply.provider === 'ollama' ? 'Local model' : 'Reviewed guide';
+  const sourceList = reply.sources.length ? `<details class="care-citations"><summary>${t('Sources', uiLang)} (${reply.sources.length})</summary><ul class="care-sources">${reply.sources.map(source => `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`).join('')}</ul></details>` : '';
+  const followUps = last && !paused ? careFollowUps(reply.topic, reply.kind, uiLang) : { chips: [], action: null };
+  const followUpRow = followUps.chips.length || followUps.action
+    ? `<div class="care-followups" aria-label="${escapeHtml(t('Next steps', uiLang))}">${followUps.chips.map(([chipLabel, chipQuestion]) => `<button type="button" class="action secondary care-followup-chip" data-care-followup="${escapeHtml(chipQuestion)}">${escapeHtml(chipLabel)}${icon('chevron')}</button>`).join('')}${followUps.action ? link(followUps.action.href, t(followUps.action.label, uiLang), { style: 'secondary', glyph: followUps.action.glyph }) : ''}</div>`
+    : '';
   return `<li class="care-turn"><div class="care-question"><p><span class="skip-text">You: </span>${escapeHtml(turn.question)}</p></div>
-    <div class="care-reply">${emblem}<article class="care-answer ${reply.kind === 'urgent' ? 'care-urgent' : ''}" ${last ? 'id="latest-answer" tabindex="-1"' : ''}>
-      <h3>${label}</h3>${reply.paragraphs.map(text => `<p lang="${turn.language === 'id' ? 'id' : 'en'}">${escapeHtml(text)}</p>`).join('')}
-      ${reply.context ? `<div class="care-context"><strong>Saved history included</strong><p>As of ${formatDate(reply.context.asOf)}</p><ul lang="${turn.language === 'id' ? 'id' : 'en'}">${reply.context.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
-      ${sourceList}${reply.provider === 'ollama' ? '<p class="care-note">Topic matched by the local model.</p>' : ''}
+    <div class="care-reply">${emblem}<article class="care-answer${reply.kind === 'urgent' ? ' care-urgent' : ''}${reply.kind === 'boundary' ? ' care-boundary' : ''}" ${last ? 'id="latest-answer" tabindex="-1"' : ''}>
+      <div class="care-answer-head"><span class="care-answer-title">${icon(kindIcon)}<h3>${t(label, uiLang)}</h3></span><span class="care-kind-pill">${t(kindTag, uiLang)}</span><button type="button" class="action secondary care-copy-btn" data-action="copy-care" aria-label="${escapeHtml(t('Copy reply', uiLang))}">${icon('note')}<span>${t('Copy', uiLang)}</span></button></div>
+      ${reply.paragraphs.map(text => `<p lang="${turn.language === 'id' ? 'id' : 'en'}" data-care-text>${escapeHtml(text)}</p>`).join('')}
+      ${reply.context ? `<div class="care-context"><div class="care-context-head">${icon('shield')}<strong>${t('Saved history included', uiLang)}</strong><span>${t('As of', uiLang)} ${formatDate(reply.context.asOf)}</span></div><ul lang="${turn.language === 'id' ? 'id' : 'en'}">${reply.context.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
+      ${sourceList}${followUpRow}
     </article></div></li>`;
 }
 
 function companion(image, state, query) {
+  const lang = languageOf(state);
   const care = state.care ?? { status:'idle' };
+  const paused = state.account && !state.account.consent;
+  const hasPhase = !paused && (state.analysis?.cycle?.loggedPeriods ?? 0) > 0 && state.analysis?.cycle?.phaseToday;
+  const statusPills = `<div class="care-status-pills"><span class="care-trust-pill">${icon('shield')}<span>${t('Private · On-device', lang)}</span></span>${hasPhase ? `<span class="care-phase-badge">${escapeHtml(phaseLabel(state.analysis, lang))}</span>` : ''}</div>`;
   const greetingButton = (className, decorative = false) => `<button class="care-mascot-button" type="button" data-action="wave-lumi" aria-label="Wave to Lumi">${image('care/lumi', { className, decorative, eager:true, motion:'care/lumi-wave' })}</button>`;
-  const title = `<header class="care-heading">${greetingButton('care-avatar', true)}<div><h1 id="page-title" tabindex="-1">AI Care</h1><p>Lumi · Wellness companion</p></div>${care.turns?.length ? button('clear-care-dialog', 'Clear chat', { style:'secondary' }) : ''}</header>`;
+  const title = `<header class="care-heading">${greetingButton('care-avatar', true)}<div><h1 id="page-title" tabindex="-1">AI Care</h1><p>${t('Lumi · Wellness companion', lang)}</p>${statusPills}</div>${care.turns?.length ? button('clear-care-dialog', t('Clear chat', lang), { style:'secondary' }) : ''}</header>`;
   if (care.status === 'error') return title + `<section class="surface prose"><p role="alert">The conversation could not load.</p>${button('reload-care', 'Try again', { style:'secondary' })}</section>`;
   if (care.status !== 'ready') return title + '<section class="surface prose"><p role="status">Loading conversation…</p></section>';
   const { turns, modelConfigured, language, pending } = care;
-  const paused = state.account && !state.account.consent;
+  const activeReplyLang = language ?? (lang === 'id' ? 'id' : 'en');
   const draft = !pending ? careDraft(query.get('prompt')) : '';
   const emblem = image('care/lumi', { className:'care-avatar', decorative:true });
   const waitingMascot = image('care/lumi', { className:'care-avatar', decorative:true, motion:'care/lumi-thinking' });
+  const starterCards = visiblePromptIndices(state).map(i => {
+    const meta = carePromptMeta[i];
+    const promptTitle = lang === 'id' ? meta.idTitle : carePrompts[i][0];
+    const promptSub = lang === 'id' ? meta.idSubtitle : meta.subtitle;
+    return `<button class="action secondary care-prompt-card" type="button" data-care-prompt="${i}"><span class="care-prompt-icon care-prompt-icon--${meta.tone}" aria-hidden="true">${icon(meta.icon)}</span><span class="care-prompt-copy"><strong>${escapeHtml(promptTitle)}</strong><span>${escapeHtml(promptSub)}</span></span>${icon('chevron')}</button>`;
+  }).join('');
   return `${title}
     <section class="care-chat" aria-label="Conversation with Lumi">
-      ${!turns.length ? `<div class="care-empty" data-care-empty ${pending ? 'hidden' : ''}>${greetingButton('care-portrait')}<h2>Hi, I’m Lumi.</h2><p>${paused ? 'Your conversation will appear here.' : 'What would you like to understand about your cycle or wellness?'}</p>${paused ? '' : `<div class="care-prompts" aria-label="Suggested questions">${visiblePromptIndices(state).map(i => `<button class="action secondary" type="button" data-care-prompt="${i}">${carePrompts[i][0]}${icon('chevron')}</button>`).join('')}</div>`}</div>` : ''}
-      <ol class="care-log" aria-label="Recent conversation">${turns.map((turn, i) => careTurn(turn, i === turns.length - 1, emblem)).join('')}
-        <li class="care-turn" data-care-pending ${pending ? '' : 'hidden'}><div class="care-question"><p data-care-message>${escapeHtml(pending ?? '')}</p></div><div class="care-reply care-waiting">${waitingMascot}<p role="status" data-care-progress>${pending ? 'Lumi is preparing a reply…' : ''}</p></div></li>
+      ${!turns.length ? `<div class="care-empty" data-care-empty ${pending ? 'hidden' : ''}><div class="care-empty-halo">${greetingButton('care-portrait')}</div><h2>${t('Hi, I’m Lumi.', lang)}</h2><p>${paused ? t('Your conversation will appear here.', lang) : t('What would you like to understand about your cycle or wellness?', lang)}</p>${paused ? '' : `<div class="care-prompts" aria-label="Suggested questions">${starterCards}</div>`}</div>` : ''}
+      <ol class="care-log" aria-label="Recent conversation">${turns.map((turn, i) => careTurn(turn, i === turns.length - 1, emblem, lang, paused)).join('')}
+        <li class="care-turn" data-care-pending ${pending ? '' : 'hidden'}><div class="care-question"><p data-care-message>${escapeHtml(pending ?? '')}</p></div><div class="care-reply care-waiting">${waitingMascot}<div class="care-thinking-bubble"><span class="care-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><p role="status" data-care-progress>${pending ? t('Lumi is preparing a reply…', lang) : ''}</p></div></div></li>
       </ol>
-      ${paused ? `<div class="surface prose"><p>Tracking consent is paused.</p>${link('privacy', 'Open Privacy &amp; data', { glyph:'right' })}</div>` : `<form data-form="care" class="care-composer">
-        <div class="care-input"><textarea name="question" rows="2" maxlength="1200" aria-label="Message Lumi" required placeholder="Message Lumi…" ${pending ? 'readonly' : ''}>${draft}</textarea><button type="submit" class="action primary" aria-label="Send message" ${pending ? 'disabled' : ''}>${icon('right')}</button></div>
-        <div class="care-options">
-          <details><summary>Message options</summary><div class="care-controls"><label class="field"><span>Reply language</span><select name="language"><option value="en" ${language !== 'id' ? 'selected' : ''}>English</option><option value="id" ${language === 'id' ? 'selected' : ''}>Bahasa Indonesia</option></select></label><label class="setting"><input type="checkbox" name="history"><span>Include a summary of my saved records for this message</span></label></div></details>
-          <details><summary>About AI Care</summary><p>For education and visit preparation. Contact a healthcare professional for diagnosis or treatment. ${modelConfigured ? 'A local model can match your question to a reviewed topic.' : 'Replies come from the education library.'} Messages and any included summary are stored locally.</p></details>
+      ${paused ? `<div class="surface prose"><p>${t('Tracking consent is paused.', lang)}</p>${link('privacy', t('Open Privacy & data', lang), { glyph:'right' })}</div>` : `<form data-form="care" class="care-composer">
+        <div class="care-input"><textarea name="question" rows="1" maxlength="1200" aria-label="Message Lumi" required placeholder="${escapeHtml(t('Message Lumi…', lang))}" ${pending ? 'readonly' : ''}>${draft}</textarea><button type="submit" class="action primary" aria-label="Send message" ${pending ? 'disabled' : ''}>${icon('right')}</button></div>
+        <div class="care-toolbar">
+          <label class="care-history-pill"><input type="checkbox" name="history">${icon('shield')}<span>${t('Include my summary', lang)}</span></label>
+          <label class="care-lang-pill"><span class="skip-text">${t('Reply language', lang)}</span><select name="language" aria-label="${escapeHtml(t('Reply language', lang))}"><option value="en" ${activeReplyLang !== 'id' ? 'selected' : ''}>EN</option><option value="id" ${activeReplyLang === 'id' ? 'selected' : ''}>ID</option></select></label>
+          <details class="care-about"><summary>${t('About AI Care', lang)}</summary><p>${t('For education and visit preparation. Contact a healthcare professional for diagnosis or treatment.', lang)} ${modelConfigured ? t('A local model can match your question to a reviewed topic.', lang) : t('Replies come from the education library.', lang)} ${t('Messages and any included summary are stored locally.', lang)}</p></details>
         </div>
       </form>`}
     </section>`;
