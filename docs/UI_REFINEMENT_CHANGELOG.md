@@ -35,3 +35,8 @@
 ## Cute Pastel Bento Today Dashboard (`#/home`)
 - Rebalanced `#/home` into paired `.home-col--left` and `.home-col--right` columns eliminating the vertical void beneath `Your cycle` while keeping responsive mobile unwrap (`display: contents`) and `1..6` card ordering.
 - Unified `Daily check-in` into a single 5-column pastel mood squircle row, styled greeting in Fraunces (`SOFT=100`) under `.home-date-pill`, added `.cycle-phase-pill`, paired a dynamic 3D phase companion avatar inside `Daily insight`, framed Lumi in `.care-avatar-halo`, and matched the 2×2 `Daily logs` tiles with pastel `.today-log-badge` medallions.
+
+## Cycle Calendar Bento Redesign (`#/cycle`)
+- **Continuous range capsules (`src/screens.js`, `src/styles.css`):** Connected consecutive logged bleeding days, estimated period windows, and estimated fertile windows across Monday–Sunday rows with `range-start`, `range-mid`, `range-end`, and `range-single` capsule geometry, pairing solid/dashed/dotted encoding with a distinct mauve circle Today badge (`aria-current="date"`).
+- **Interactive layers, `Today` jump & keyboard navigation (`src/app.js`, `src/screens.js`):** Added `All` / `Cycle` / `Mood` segmented layer pills (rendering up to 3 bounded micro-signals or focused mini 3D mood artwork from `mood/*.webp`), a `Today` month-reset control, arrow/Home/End keyboard grid navigation, and Indonesian translations (`src/i18n.js`).
+- **Live Day Inspector & visual Cycle History bars:** Paired the calendar in `.cycle-bento` with `[data-cycle-inspector]` (showing real mood, energy/stress, symptom chips, sleep, BBT/mucus/LH, and date-prefilled quick-log buttons) plus proportional horizontal pastel cycle vs. bleed comparison bars (`ul.cycle-bars`).

@@ -393,3 +393,73 @@ test('Phase 14 renders habits, kick counter, insights correlations/flags/perimen
     assert.match(renderScreen(routeFromHash(route), image, { ...preview, account: { consent: true, language: 'id' } }), expected);
   }
 });
+
+test('Cycle calendar renders continuous range capsules, layer modes, live Day Inspector, and visual history bars', () => {
+  // February 2024: 2024-02-01 is Thursday (col 3), 2024-02-03 is Saturday (col 5), 2024-02-04 is Sunday (col 6), 2024-02-05 is Monday (col 0)
+  const baseCycleState = {
+    ...preview,
+    month: { year: 2024, month: 1 },
+    selectedDate: '2024-02-04',
+    account: { consent: true, goalMode: 'cycle' },
+    cycles: [
+      { start: '2024-01-05', end: '2024-01-09', source: 'range' },
+      { start: '2024-02-02', end: '2024-02-05', source: 'range' },
+    ],
+    moods: [{ date: '2024-02-04', mood: 'Radiant', energy: 4, stress: 2 }],
+    symptoms: [{ date: '2024-02-04', name: 'Cramps', severity: 'Mild', time: '09:30' }],
+    sleep: [{ date: '2024-02-04', minutes: 450, quality: 'Restful' }],
+    fertility: [{ date: '2024-02-04', bbt: 36.42, mucus: 'Creamy', lh: 'Negative', flow: 'Medium' }],
+    analysis: {
+      goalMode: 'cycle',
+      cycle: {
+        loggedPeriods: 2,
+        phaseToday: 'follicular',
+        next: { status: 'estimated', date: '2024-02-22', from: '2024-02-20', to: '2024-02-22', intervalsUsed: 3 },
+        estimatedPhase: { phase: 'fertile', fertileWindow: { from: '2024-02-14', to: '2024-02-15' } },
+      },
+      wellness: {},
+    },
+  };
+
+  const allMarkup = renderScreen(routeFromHash('#/cycle'), image, baseCycleState);
+  // Continuous logged period range splits cleanly across Sunday/Monday boundary
+  assert.match(allMarkup, /data-date="2024-02-02"[^>]*class="cal-cell logged range-start"/);
+  assert.match(allMarkup, /data-date="2024-02-03"[^>]*class="cal-cell logged range-mid"/);
+  assert.match(allMarkup, /data-date="2024-02-04"[^>]*aria-pressed="true"[^>]*class="cal-cell logged range-end"/);
+  assert.match(allMarkup, /data-date="2024-02-05"[^>]*class="cal-cell logged range-single"/);
+  // Estimated start & fertile windows keep continuous range classes
+  assert.match(allMarkup, /data-date="2024-02-20"[^>]*class="cal-cell predicted range-start"/);
+  assert.match(allMarkup, /data-date="2024-02-14"[^>]*class="cal-cell fertile range-start"/);
+  assert.match(allMarkup, /data-date="2024-02-15"[^>]*class="cal-cell fertile range-end"/);
+
+  // Layer "all" includes mini mood art + symptom + body dots
+  assert.match(allMarkup, /data-layer="all" aria-pressed="true"/);
+  assert.match(allMarkup, /class="cal-mood-mini" src="\/assets\/mood\/radiant\.webp"[^>]*alt=""/);
+  assert.match(allMarkup, /cal-dot--symptom/);
+  assert.match(allMarkup, /cal-dot--body/);
+
+  // Layer "cycle" hides mini mood art and shows Today quick jump
+  const cycleMarkup = renderScreen(routeFromHash('#/cycle'), image, { ...baseCycleState, calendarLayer: 'cycle' });
+  assert.match(cycleMarkup, /data-layer="cycle" aria-pressed="true"/);
+  assert.match(cycleMarkup, /data-action="month-today"/);
+  assert.doesNotMatch(cycleMarkup, /class="cal-mood-mini/);
+
+  // Layer "mood" highlights focused mood icon
+  const moodLayerMarkup = renderScreen(routeFromHash('#/cycle'), image, { ...baseCycleState, calendarLayer: 'mood' });
+  assert.match(moodLayerMarkup, /class="cal-mood-mini cal-mood-mini--focus"/);
+
+  // Live Day Inspector displays all recorded health details for 2024-02-04 and quick-log actions
+  assert.match(allMarkup, /data-cycle-inspector[\s\S]*Feb 4, 2024[\s\S]*Radiant · Energy 4\/5 · Stress 2\/5[\s\S]*Cramps · Mild · 09:30[\s\S]*7 h 30 min · Restful[\s\S]*BBT 36\.42°C · Creamy · LH Negative/);
+  assert.match(allMarkup, /data-action="cycle-symptom-dialog" data-cycle-date="2024-02-04"/);
+  assert.match(allMarkup, /data-action="cycle-sleep-dialog" data-cycle-date="2024-02-04"/);
+  assert.match(allMarkup, /data-action="cycle-fertility-dialog" data-cycle-date="2024-02-04"/);
+
+  // Cycle History renders proportional bars + Edit buttons
+  assert.match(allMarkup, /class="cycle-bars"[\s\S]*class="period-bar-row"[\s\S]*data-period-start="2024-02-02"[\s\S]*28 days cycle/);
+
+  // Paused consent suppresses forecasts & quick-add buttons in inspector
+  const pausedMarkup = renderScreen(routeFromHash('#/cycle'), image, { ...baseCycleState, account: { consent: false } });
+  assert.doesNotMatch(pausedMarkup, /class="cal-cell predicted|class="cal-cell fertile/);
+  assert.doesNotMatch(pausedMarkup, /data-action="cycle-/);
+  assert.match(pausedMarkup, /Tracking is paused/);
+});

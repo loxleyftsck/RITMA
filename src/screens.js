@@ -442,35 +442,283 @@ function todayLog(image, paused, href, action, label, status, lang = 'en') {
   return paused ? `<a ${attributes} href="#/${href}">${content}</a>` : `<button ${attributes} type="button" data-action="${action}">${content}</button>`;
 }
 
+const dayNumberUtc = value => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(value + 'T00:00:00Z') / 86_400_000 : null);
+
+function cycleDayForDate(date, cycles = []) {
+  const target = dayNumberUtc(date);
+  if (target === null) return null;
+  let latestStart = null;
+  for (const range of cycles) {
+    const start = dayNumberUtc(range?.start);
+    if (start !== null && start <= target && (latestStart === null || start > latestStart)) {
+      latestStart = start;
+    }
+  }
+  return latestStart === null ? null : target - latestStart + 1;
+}
+
+function inspectorPhase(date, today, state, lang, kind) {
+  const cycleDay = date <= today ? cycleDayForDate(date, state.cycles) : null;
+  const badge = date === today
+    ? t('Today', lang)
+    : date > today
+      ? t('Future date', lang)
+      : cycleDay
+        ? `${t('Cycle day', lang)} ${cycleDay}`
+        : '';
+  if (kind === 'logged') return { asset: 'cycle/menstrual', subtitle: t('Logged period day', lang), badge };
+  if (kind === 'predicted') return { asset: 'cycle/menstrual', subtitle: t('Estimated start day', lang), badge };
+  if (kind === 'fertile') return { asset: 'cycle/ovulatory', subtitle: t('Estimated fertile window', lang), badge };
+  if (date === today) return { asset: phaseCompanionAsset(state.analysis), subtitle: phaseLabel(state.analysis, lang), badge };
+  if (date > today) return { asset: 'onboarding/self-care', subtitle: t('Future date', lang), badge };
+  return {
+    asset: 'onboarding/self-care',
+    subtitle: cycleDay ? `${t('Cycle day', lang)} ${cycleDay}` : t('Cycle tracker', lang),
+    badge,
+  };
+}
+
+function renderDayInspector(image, state, context) {
+  const { activeDate, today, kind, moodEntry, daySymptoms, sleepEntry, fertilityEntry, paused, lang } = context;
+  const info = inspectorPhase(activeDate, today, state, lang, kind);
+  const rows = [];
+  if (kind === 'logged' || fertilityEntry?.flow) {
+    const periodParts = [kind === 'logged' ? t('Period logged', lang) : '', fertilityEntry?.flow ? escapeHtml(fertilityEntry.flow) : ''].filter(Boolean).join(' · ');
+    rows.push(`<div class="inspector-row"><dt>${t('Period', lang)}</dt><dd>${periodParts}</dd></div>`);
+  } else if (kind === 'predicted' || kind === 'fertile') {
+    rows.push(`<div class="inspector-row"><dt>${t('Cycle', lang)}</dt><dd>${escapeHtml(info.subtitle)} · <span class="inspector-estimate-badge">${t('Estimate', lang)}</span></dd></div>`);
+  }
+  if (moodEntry) {
+    const moodSlug = moods.includes(moodEntry.mood) ? moodEntry.mood.toLowerCase() : '';
+    const miniMood = moodSlug ? image('mood/' + moodSlug, { className: 'inspector-mood-art', decorative: true }) : '';
+    const metrics = [
+      moodEntry.energy != null ? `${t('Energy', lang)} ${moodEntry.energy}/5` : '',
+      moodEntry.stress != null ? `${t('Stress', lang)} ${moodEntry.stress}/5` : '',
+    ].filter(Boolean).join(' · ');
+    rows.push(`<div class="inspector-row"><dt>${t('Mood', lang)}</dt><dd class="inspector-mood-val">${miniMood}<span>${escapeHtml(t(moodEntry.mood, lang))}${metrics ? ` · ${metrics}` : ''}</span></dd></div>`);
+  }
+  if (daySymptoms.length) {
+    const chips = daySymptoms.map(entry => `<span class="inspector-chip">${escapeHtml(entry.name)} · ${escapeHtml(entry.severity)}${entry.time ? ` · ${escapeHtml(entry.time)}` : ''}</span>`).join('');
+    rows.push(`<div class="inspector-row"><dt>${t('Symptoms', lang)}</dt><dd class="inspector-chips">${chips}</dd></div>`);
+  }
+  if (sleepEntry) {
+    rows.push(`<div class="inspector-row"><dt>${t('Sleep', lang)}</dt><dd>${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min · ${escapeHtml(sleepEntry.quality)}</dd></div>`);
+  }
+  if (fertilityEntry && (fertilityEntry.bbt != null || fertilityEntry.mucus || fertilityEntry.lh)) {
+    const bodyParts = [
+      fertilityEntry.bbt != null ? `BBT ${fertilityEntry.bbt}°C` : '',
+      fertilityEntry.mucus ? escapeHtml(fertilityEntry.mucus) : '',
+      fertilityEntry.lh ? `LH ${escapeHtml(fertilityEntry.lh)}` : '',
+    ].filter(Boolean).join(' · ');
+    rows.push(`<div class="inspector-row"><dt>${t('Body signals', lang)}</dt><dd>${bodyParts}</dd></div>`);
+  }
+  const hasLogs = rows.length > 0;
+  const quickActions = paused
+    ? `<p class="analysis-note">${t('Tracking is paused.', lang)}</p><div class="inspector-actions">${link('privacy', t('Manage tracking', lang), { style: 'secondary', glyph: 'right' })}</div>`
+    : activeDate <= today
+      ? `<div class="inspector-actions">
+          ${button('period-dialog', t(kind === 'logged' ? 'Edit period' : 'Log period', lang), { style: 'secondary', glyph: 'calendar' })}
+          <button type="button" class="action secondary" data-action="cycle-symptom-dialog" data-cycle-date="${activeDate}">${icon('symptom-drop')}<span>${t('Log symptom', lang)}</span></button>
+          <button type="button" class="action secondary" data-action="cycle-sleep-dialog" data-cycle-date="${activeDate}">${icon('sleep-stars')}<span>${t(sleepEntry ? 'Edit sleep' : 'Log sleep', lang)}</span></button>
+          <button type="button" class="action secondary" data-action="cycle-fertility-dialog" data-cycle-date="${activeDate}">${icon('cycle')}<span>${t('Body signals', lang)}</span></button>
+        </div>`
+      : '';
+  return `<section class="surface day-inspector" data-cycle-inspector aria-labelledby="cycle-inspector-title">
+    <div class="inspector-head">
+      <div class="inspector-art">${image(info.asset, { className: 'inspector-avatar', eager: true, decorative: true })}</div>
+      <div class="inspector-title">
+        <div class="inspector-date-row"><h2 id="cycle-inspector-title"><time datetime="${activeDate}">${formatDate(activeDate)}</time></h2>${info.badge ? `<span class="inspector-badge">${escapeHtml(info.badge)}</span>` : ''}</div>
+        <p class="inspector-phase">${escapeHtml(info.subtitle)}</p>
+      </div>
+    </div>
+    <p class="insight-announcement" data-cycle-announcement aria-live="polite"></p>
+    ${hasLogs ? `<dl class="inspector-rows">${rows.join('')}</dl>` : `<p class="inspector-empty">${activeDate > today ? t('Forecasts are planning estimates only.', lang) : t('No daily logs recorded for this date yet.', lang)}</p>`}
+    ${quickActions}
+  </section>`;
+}
+
+function renderCycleHistory(image, state, today, lang) {
+  if (!state.cycles.length) {
+    return empty(image, 'empty-states/no-period-history', 'No periods logged', 'The periods you log appear here.');
+  }
+  const sortedAsc = [...state.cycles].sort((a, b) => a.start.localeCompare(b.start));
+  const enriched = sortedAsc.map((range, index) => {
+    const startNum = dayNumberUtc(range.start);
+    const endNum = completeRange(range) ? dayNumberUtc(range.end) : null;
+    const nextStartNum = dayNumberUtc(sortedAsc[index + 1]?.start);
+    const bleedDays = endNum !== null && startNum !== null ? Math.max(1, endNum - startNum + 1) : 1;
+    const ongoing = index === sortedAsc.length - 1 && startNum !== null && range.start <= today;
+    const intervalDays = nextStartNum !== null && startNum !== null
+      ? Math.max(1, nextStartNum - startNum)
+      : ongoing
+        ? Math.max(1, dayNumberUtc(today) - startNum + 1)
+        : null;
+    return { range, bleedDays, intervalDays, ongoing };
+  });
+  const scaleMax = Math.max(35, ...enriched.map(item => Math.max(item.intervalDays ?? 0, item.bleedDays)));
+  const rows = [...enriched].reverse().map(({ range, bleedDays, intervalDays, ongoing }) => {
+    const status = range.end === null
+      ? 'End date open'
+      : !completeRange(range)
+        ? 'Start recorded'
+        : range.end === range.start
+          ? 'One day'
+          : `to ${range.end}`;
+    const cycleWidth = intervalDays ? Math.min(100, Math.max(16, Math.round((intervalDays / scaleMax) * 100))) : Math.min(100, Math.max(18, Math.round((bleedDays / scaleMax) * 100)));
+    const bleedWidth = Math.min(100, Math.max(14, Math.round((bleedDays / (intervalDays || scaleMax)) * 100)));
+    const bleedText = completeRange(range) ? `${bleedDays} ${t(bleedDays === 1 ? 'day' : 'days', lang)} ${t('bleed', lang)}` : t('Start recorded', lang);
+    const cycleText = intervalDays ? (ongoing ? `${t('Cycle day', lang)} ${intervalDays} · ${t('Ongoing', lang)}` : `${intervalDays} ${t('days', lang)} ${t('cycle', lang)}`) : '';
+    return `<li class="period-bar-row">
+      <div class="period-bar-head">
+        <span class="period-bar-dates"><strong>${range.start}</strong> <span>${status}</span></span>
+        <button type="button" class="action secondary" data-period-start="${range.start}">${t('Edit period', lang)}</button>
+      </div>
+      <div class="cycle-bar-visual">
+        <div class="cycle-bar-track${ongoing ? ' is-ongoing' : ''}" style="--cycle-pct:${cycleWidth}%; --bleed-pct:${bleedWidth}%" aria-hidden="true">
+          <span class="cycle-bar-fill"></span>
+        </div>
+        <span class="cycle-bar-meta">${escapeHtml([bleedText, cycleText].filter(Boolean).join(' · '))}</span>
+      </div>
+    </li>`;
+  }).join('');
+  return `<section class="surface history cycle-history"><h2>${t('Period history', lang)}</h2><ul class="cycle-bars">${rows}</ul></section>`;
+}
+
 function cycle(image, state) {
   const lang = languageOf(state);
   const { year, month } = state.month;
   const title = new Intl.DateTimeFormat(lang === 'id' ? 'id' : 'en', { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
   const today = dateKey(new Date());
-  const next = state.analysis?.cycle.next;
+  const activeDate = state.selectedDate || today;
+  const layer = ['all', 'cycle', 'mood'].includes(state.calendarLayer) ? state.calendarLayer : 'all';
+  const paused = state.account?.consent === false;
+  const next = paused ? null : state.analysis?.cycle.next;
   const hasEstimate = next?.status === 'estimated';
-  const fertileWindow = state.account?.goalMode === 'perimenopause' ? null : state.analysis?.cycle?.estimatedPhase?.fertileWindow;
-  const cells = monthDays(year, month).map(day => {
-    if (day === null) return '<span aria-hidden="true"></span>';
+  const fertileWindow = paused || state.account?.goalMode === 'perimenopause' ? null : state.analysis?.cycle?.estimatedPhase?.fertileWindow;
+
+  const moodByDate = new Map(state.moods.map(entry => [entry.date, entry]));
+  const symptomsByDate = new Map();
+  for (const entry of state.symptoms) {
+    if (!symptomsByDate.has(entry.date)) symptomsByDate.set(entry.date, []);
+    symptomsByDate.get(entry.date).push(entry);
+  }
+  const sleepByDate = new Map(state.sleep.map(entry => [entry.date, entry]));
+  const fertilityByDate = new Map((state.fertility ?? []).map(entry => [entry.date, entry]));
+
+  const slots = monthDays(year, month).map(day => {
+    if (day === null) return null;
     const date = dateKey(new Date(year, month, day));
     const logged = state.cycles.some(range => date === range.start || (completeRange(range) && range.start <= date && date <= range.end));
     const predicted = !logged && hasEstimate && next.from <= date && date <= next.to;
     const fertile = !logged && !predicted && fertileWindow && fertileWindow.from <= date && date <= fertileWindow.to;
     const kind = logged ? 'logged' : predicted ? 'predicted' : fertile ? 'fertile' : '';
-    const annotation = logged ? ', period logged' : predicted ? ', estimated period start window' : fertile ? ', estimated fertile planning window' : '';
-    return `<button type="button" data-date="${date}" aria-label="${day} ${title}${annotation}" aria-pressed="${state.selectedDate === date}" ${date === today ? 'aria-current="date"' : ''} class="${kind}">${day}${logged ? '<span></span>' : ''}</button>`;
+    return { day, date, kind };
+  });
+
+  const cells = slots.map((slot, index) => {
+    if (!slot) return '<span aria-hidden="true"></span>';
+    const { day, date, kind } = slot;
+    const col = index % 7;
+    let rangeClass = '';
+    if (kind) {
+      const prevSame = col > 0 && slots[index - 1]?.kind === kind;
+      const nextSame = col < 6 && slots[index + 1]?.kind === kind;
+      rangeClass = prevSame && nextSame ? 'range-mid' : !prevSame && nextSame ? 'range-start' : prevSame && !nextSame ? 'range-end' : 'range-single';
+    }
+    const moodEntry = moodByDate.get(date);
+    const daySymptoms = symptomsByDate.get(date) ?? [];
+    const sleepEntry = sleepByDate.get(date);
+    const fertilityEntry = fertilityByDate.get(date);
+    const validMood = moodEntry && moods.includes(moodEntry.mood) ? moodEntry.mood : '';
+
+    let marks = '';
+    if (layer === 'mood') {
+      if (validMood) {
+        marks = `<span class="cal-signals cal-signals--mood" aria-hidden="true">${image('mood/' + validMood.toLowerCase(), { className: 'cal-mood-mini cal-mood-mini--focus', decorative: true })}</span>`;
+      } else if (daySymptoms.length || sleepEntry || fertilityEntry) {
+        marks = `<span class="cal-signals" aria-hidden="true">${daySymptoms.length ? '<i class="cal-dot cal-dot--symptom"></i>' : ''}${sleepEntry || fertilityEntry ? '<i class="cal-dot cal-dot--body"></i>' : ''}</span>`;
+      }
+    } else if (layer === 'all') {
+      const bits = [];
+      if (validMood) bits.push(image('mood/' + validMood.toLowerCase(), { className: 'cal-mood-mini', decorative: true }));
+      else if (kind === 'logged') bits.push('<span class="cal-period-dot"></span>');
+      if (daySymptoms.length && bits.length < 3) bits.push('<i class="cal-dot cal-dot--symptom"></i>');
+      if ((fertilityEntry || sleepEntry) && bits.length < 3) bits.push('<i class="cal-dot cal-dot--body"></i>');
+      if (bits.length) marks = `<span class="cal-signals" aria-hidden="true">${bits.join('')}</span>`;
+    } else if (kind === 'logged') {
+      marks = '<span class="cal-signals" aria-hidden="true"><span class="cal-period-dot"></span></span>';
+    }
+
+    const notes = [
+      kind === 'logged' ? t('Logged period day', lang) : kind === 'predicted' ? t('Estimated start window', lang) : kind === 'fertile' ? t('Estimated fertile window', lang) : '',
+      validMood ? `${t('Mood', lang)}: ${t(validMood, lang)}` : '',
+      daySymptoms.length ? `${daySymptoms.length} ${t('Symptoms', lang)}` : '',
+      fertilityEntry?.bbt != null ? `BBT ${fertilityEntry.bbt}°C` : '',
+    ].filter(Boolean);
+    const annotation = notes.length ? `, ${notes.join(', ')}` : '';
+    const classes = ['cal-cell', kind, rangeClass].filter(Boolean).join(' ');
+    return `<button type="button" data-date="${date}" aria-label="${day} ${title}${escapeHtml(annotation)}" aria-pressed="${activeDate === date}" ${date === today ? 'aria-current="date"' : ''} class="${classes}"><span class="cal-day-num">${day}</span>${marks}</button>`;
   }).join('');
+
+  const activeKind = state.cycles.some(range => activeDate === range.start || (completeRange(range) && range.start <= activeDate && activeDate <= range.end))
+    ? 'logged'
+    : hasEstimate && next.from <= activeDate && activeDate <= next.to
+      ? 'predicted'
+      : fertileWindow && fertileWindow.from <= activeDate && activeDate <= fertileWindow.to
+        ? 'fertile'
+        : '';
+
+  const inspector = renderDayInspector(image, state, {
+    activeDate,
+    today,
+    kind: activeKind,
+    moodEntry: moodByDate.get(activeDate) ?? null,
+    daySymptoms: symptomsByDate.get(activeDate) ?? [],
+    sleepEntry: sleepByDate.get(activeDate) ?? null,
+    fertilityEntry: fertilityByDate.get(activeDate) ?? null,
+    paused,
+    lang,
+  });
+
+  const layerOptions = [
+    ['all', t('All', lang)],
+    ['cycle', t('Cycle', lang)],
+    ['mood', t('Mood', lang)],
+  ];
+
   return `${heading(t('Cycle tracker', lang), t('Review your history and log period days.', lang))}
-    <div class="content-grid"><section class="surface calendar">
-      <div class="calendar-title"><button class="icon-button" data-action="month-back" aria-label="Previous month">${icon('chevronBack')}</button><h2>${title}</h2><button class="icon-button" data-action="month-next" aria-label="Next month">${icon('chevron')}</button></div>
-      <div class="calendar-grid" role="group" aria-label="${title}"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>${cells}</div>
-      <div class="calendar-key"><span><i class="today" aria-hidden="true"></i> ${t('Today', lang)}</span><span><i class="logged" aria-hidden="true"></i> ${t('Logged period', lang)}</span>${hasEstimate ? `<span><i class="predicted" aria-hidden="true"></i> ${t('Estimated start window', lang)}</span>` : ''}${fertileWindow ? `<span><i class="fertile" aria-hidden="true"></i> ${t('Estimated fertile window', lang)}</span>` : ''}</div>
-      ${state.selectedDate ? `<div class="calendar-selection"><p>Selected date <strong>${state.selectedDate}</strong></p>${state.selectedDate <= today ? button('period-dialog', 'Open date log', { style: 'secondary' }) : ''}</div>` : ''}
-      <div class="actions">${button('period-dialog', t('Log period', lang), { glyph: 'calendar' })}${link('fertility', t('Body signals & BBT', lang), { style: 'secondary' })}</div>
-    </section>
-    <div class="stack"><section class="surface prose cycle-summary">${periodEstimate(state.analysis, true)}<p class="phase-today">${phaseLabel(state.analysis, lang)}</p></section>
-    <section class="surface phase-list"><h2>${t('Learn about cycle phases', lang)}</h2>${phases.map(([slug, name]) => `<a href="#/cycle-details?phase=${slug}">${image('cycle/' + slug, { decorative: true })}<span>${name}</span>${icon('right')}</a>`).join('')}</section></div></div>
-    ${state.cycles.length ? `<section class="surface history"><h2>${t('Period history', lang)}</h2><ul class="entry-list">${state.cycles.map(range => `<li class="period-row"><span><strong>${range.start}</strong> <span>${range.end === null ? 'End date open' : !completeRange(range) ? 'Start recorded' : range.end === range.start ? 'One day' : 'to ' + range.end}</span></span><button type="button" class="action secondary" data-period-start="${range.start}">${t('Edit period', lang)}</button></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-period-history', 'No periods logged', 'The periods you log appear here.')}`;
+    <div class="cycle-bento">
+      <section class="surface calendar" data-layer="${layer}">
+        <div class="calendar-head">
+          <div class="calendar-title">
+            <button class="icon-button" data-action="month-back" aria-label="Previous month">${icon('chevronBack')}</button>
+            <h2>${title}</h2>
+            <button class="icon-button" data-action="month-next" aria-label="Next month">${icon('chevron')}</button>
+          </div>
+          <div class="calendar-controls">
+            <button type="button" class="action secondary calendar-today-btn" data-action="month-today">${t('Today', lang)}</button>
+            <div class="calendar-layers" role="group" aria-label="Calendar layers">
+              ${layerOptions.map(([id, label]) => `<button type="button" class="layer-pill" data-action="calendar-layer" data-layer="${id}" aria-pressed="${layer === id}">${label}</button>`).join('')}
+            </div>
+          </div>
+        </div>
+        <div class="calendar-grid" role="group" aria-label="${title}"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>${cells}</div>
+        <div class="calendar-key">
+          <span><i class="today" aria-hidden="true"></i> ${t('Today', lang)}</span>
+          <span><i class="logged" aria-hidden="true"></i> ${t('Logged period', lang)}</span>
+          ${hasEstimate ? `<span><i class="predicted" aria-hidden="true"></i> ${t('Estimated start window', lang)}</span>` : ''}
+          ${fertileWindow ? `<span><i class="fertile" aria-hidden="true"></i> ${t('Estimated fertile window', lang)}</span>` : ''}
+          ${layer !== 'cycle' ? `<span><i class="symptom-key" aria-hidden="true"></i> ${t('Symptoms', lang)}</span><span><i class="body-key" aria-hidden="true"></i> ${t('Body signals', lang)} / ${t('Sleep', lang)}</span>` : ''}
+        </div>
+        <div class="actions">${paused ? link('privacy', t('Manage tracking', lang), { style: 'secondary', glyph: 'right' }) : button('period-dialog', t('Log period', lang), { glyph: 'calendar' })}${link('fertility', t('Body signals & BBT', lang), { style: 'secondary' })}</div>
+      </section>
+      <div class="stack cycle-bento-side">
+        ${inspector}
+        <section class="surface prose cycle-summary">${periodEstimate(state.analysis, true)}<p class="phase-today">${phaseLabel(state.analysis, lang)}</p></section>
+        <section class="surface phase-list"><h2>${t('Learn about cycle phases', lang)}</h2><div class="phase-list-grid">${phases.map(([slug, name]) => `<a href="#/cycle-details?phase=${slug}">${image('cycle/' + slug, { decorative: true })}<span>${name}</span>${icon('right')}</a>`).join('')}</div></section>
+      </div>
+    </div>
+    ${renderCycleHistory(image, state, today, lang)}`;
 }
 
 function cycleDetail(image, query) {
