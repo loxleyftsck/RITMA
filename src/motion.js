@@ -172,7 +172,7 @@ export function scaleTransition(element, {
   return runAnimation(
     element,
     [
-      { opacity: 0, transform: `scale(${from})` },
+      { opacity: 0.94, transform: `scale(${from})` },
       { opacity: 1, transform: 'scale(1)' },
     ],
     {

@@ -289,6 +289,20 @@ const id = {
   'Theme: Blush Linen.': 'Tema: Blush Linen.',
   'Theme: Botanical Sage.': 'Tema: Botanical Sage.',
   'Theme: Warm Night.': 'Tema: Malam Hangat.',
+  'Save four period starts to provide at least three observed intervals.': 'Simpan empat tanggal mulai haid untuk mendapatkan minimal tiga rentang teramati.',
+  'Add the end date of the open period before estimating the next start.': 'Tambahkan tanggal selesai haid berjalan sebelum memperkirakan jadwal berikutnya.',
+  'The recent intervals vary too much to give a useful date window.': 'Jarak siklus terakhir terlalu bervariasi untuk memberi perkiraan tanggal yang akurat.',
+  'Recent intervals exceed the estimator’s planning horizon. Review your recorded starts.': 'Rentang terakhir melebihi batas estimasi. Tinjau kembali tanggal mulai haid Anda.',
+  'Review the dates in your period history before estimating the next start.': 'Tinjau tanggal pada riwayat haid Anda sebelum memperkirakan jadwal berikutnya.',
+  'The previous estimate window has passed. Add the next period when it occurs.': 'Perkiraan sebelumnya telah terlewat. Catat haid berikutnya saat terjadi.',
+  'Forecasts are paused while hormonal no-bleed tracking is enabled.': 'Perkiraan dijeda selama mode pelacakan tanpa perdarahan hormonal aktif.',
+  'entry today': 'catatan hari ini',
+  'entries today': 'catatan hari ini',
+  'h': 'j',
+  'min': 'mnt',
+  'gl': 'gls',
+  'med': 'obat',
+  'logged': 'tercatat',
 };
 
 export function t(text, lang = 'en') {

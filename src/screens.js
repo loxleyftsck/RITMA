@@ -350,7 +350,7 @@ function cycleAtAGlance(image, state, today, paused) {
       </div>
     </div>
     ${paused ? `<div class="cycle-actions">${link('privacy', t('Manage tracking', lang), { style:'secondary' })}</div>` : `
-      ${latest ? `<div class="cycle-estimate"><div><strong>${t('Next period', lang)}</strong><p>${next?.status === 'estimated' ? `${formatDate(next.from)} – ${formatDate(next.to)}` : (estimateReasons[next?.status] ?? estimateReasons['insufficient-history'])}</p></div>${next?.status === 'estimated' ? `<span>${t('Estimate', lang)}</span>` : ''}</div>` : ''}
+      ${latest ? `<div class="cycle-estimate"><div><strong>${t('Next period', lang)}</strong><p>${next?.status === 'estimated' ? `${formatDate(next.from)} – ${formatDate(next.to)}` : t(estimateReasons[next?.status] ?? estimateReasons['insufficient-history'], lang)}</p></div>${next?.status === 'estimated' ? `<span>${t('Estimate', lang)}</span>` : ''}</div>` : ''}
       <div class="cycle-actions">${button('today-period-dialog', periodAction, { glyph:periodAction === t('Edit period', lang) ? 'calendar' : 'plus' })}</div>`}
   </section>`;
 }
@@ -442,7 +442,7 @@ function home(image, state) {
   const habitToday = (state.habits ?? []).find(entry => entry.date === today);
   const medsToday = (state.medications ?? []).filter(entry => entry.date === today).length;
   const habitsStatus = habitToday || medsToday
-    ? [habitToday?.waterGlasses != null ? `${habitToday.waterGlasses} gl` : '', habitToday?.weightKg != null ? `${habitToday.weightKg} kg` : '', medsToday ? `${medsToday} med` : ''].filter(Boolean).join(' · ')
+    ? [habitToday?.waterGlasses != null ? `${habitToday.waterGlasses} ${t('gl', lang)}` : '', habitToday?.weightKg != null ? `${habitToday.weightKg} kg` : '', medsToday ? `${medsToday} ${t('med', lang)}` : ''].filter(Boolean).join(' · ')
     : t('No entry today', lang);
   const phaseTheme = homePhaseTheme(state.analysis, paused);
   return `<div class="home-heading"><p class="home-date-pill"><time datetime="${today}">${displayDay}</time>${goalMode !== 'cycle' ? ` · <span>${escapeHtml(goalModes.find(([k]) => k === goalMode)?.[1] ?? '')}</span>` : ''}</p>${heading(t('Welcome', lang) + name + '.')}</div>
@@ -464,12 +464,12 @@ function home(image, state) {
       <div class="home-col home-col--right">
         <section class="surface check-in"><div class="section-top"><h2>${t('Daily check-in', lang)}</h2>${link('mood', t(paused ? 'View mood history' : 'Mood details', lang), { glyph:'chevron' })}</div>
           <div class="choice-grid">${moodChoices(image, state.mood, paused, lang)}</div>
-          <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(t(checkIn.mood, lang))} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">${t('Energy', lang)} ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">${t('Stress', lang)} ${checkIn.stress}/5</span>`}${moodValidations[checkIn.mood] ? `<p class="mood-validation">${escapeHtml(t(moodValidations[checkIn.mood], lang))}</p>` : ''}` : ''}</div>
+          <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(t(checkIn.mood, lang))} ${t('logged', lang)}</span>${checkIn.energy == null ? '' : `<span class="today-energy">${t('Energy', lang)} ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">${t('Stress', lang)} ${checkIn.stress}/5</span>`}${moodValidations[checkIn.mood] ? `<p class="mood-validation">${escapeHtml(t(moodValidations[checkIn.mood], lang))}</p>` : ''}` : ''}</div>
         </section>
         ${renderTodayWeek(image, state, today)}
         <section class="today-logs" aria-label="Daily logs">
-          ${todayLog(image, paused, 'symptoms', 'symptom-dialog', t(symptomCount ? 'Log another symptom' : 'Log symptom', lang), symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : t('No entries today', lang), lang)}
-          ${todayLog(image, paused, 'sleep', 'sleep-dialog', t(sleepEntry ? 'Edit sleep' : 'Log sleep', lang), sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : t('No entry today', lang), lang)}
+          ${todayLog(image, paused, 'symptoms', 'symptom-dialog', t(symptomCount ? 'Log another symptom' : 'Log symptom', lang), symptomCount ? `${symptomCount} ${t(symptomCount === 1 ? 'entry today' : 'entries today', lang)}` : t('No entries today', lang), lang)}
+          ${todayLog(image, paused, 'sleep', 'sleep-dialog', t(sleepEntry ? 'Edit sleep' : 'Log sleep', lang), sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} ${t('h', lang)} ${sleepEntry.minutes % 60} ${t('min', lang)}` : t('No entry today', lang), lang)}
           ${goalMode === 'pregnancy' ? '' : todayLog(image, paused, 'fertility', 'fertility-dialog', t(fertilityEntry ? 'Edit body signals' : 'Log body signals', lang), fertilityStatus, lang)}
           <a class="surface today-log" data-log-kind="habits" href="#/habits">${image('editorial/today-habits', { className:'today-log-art', decorative:true, eager:true })}<span><strong>${t('Habits & meds', lang)}</strong><span>${escapeHtml(habitsStatus)}</span></span></a>
         </section>
