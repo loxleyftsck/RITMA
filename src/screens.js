@@ -10,7 +10,7 @@ export const primaryNav = [
 ];
 export const routes = new Set([
   'welcome', 'login', 'register', 'recovery', 'onboarding', 'home', 'cycle', 'cycle-details',
-  'mood', 'symptoms', 'sleep', 'fertility', 'pregnancy', 'insights', 'companion', 'report', 'wellness',
+  'mood', 'symptoms', 'sleep', 'fertility', 'pregnancy', 'habits', 'insights', 'companion', 'report', 'wellness',
   'profile', 'settings', 'privacy', 'partner',
 ]);
 export const phases = [
@@ -34,6 +34,28 @@ export const goalModes = [
 export const mucusTypes = ['Dry', 'Sticky', 'Creamy', 'Watery', 'Egg-white'];
 export const lhLevels = ['Negative', 'High', 'Peak'];
 export const flowLevels = ['Spotting', 'Light', 'Medium', 'Heavy'];
+export const contraceptionMethods = [
+  ['none', 'None'],
+  ['pill', 'Pill'],
+  ['patch', 'Patch'],
+  ['ring', 'Vaginal ring'],
+  ['injection', 'Injection'],
+  ['iud', 'IUD'],
+  ['implant', 'Implant'],
+  ['condom', 'Condom'],
+];
+export const intimacyValues = [
+  ['protected', 'Protected'],
+  ['unprotected', 'Unprotected'],
+  ['none', 'None'],
+];
+export const medCategories = [
+  ['contraception', 'Contraception'],
+  ['supplement', 'Supplement'],
+  ['pain', 'Pain relief'],
+  ['other', 'Other'],
+];
+export const presetTags = ['Caffeine', 'Workout', 'Travel', 'Alcohol', 'Stressful day', 'Well hydrated'];
 const steps = [
   ['cycle-awareness', 'Meet your rhythm.', 'See your logs in one place and learn the language of your cycle.'],
   ['emotional-wellness', 'Make room for how you feel.', 'Check in when it feels helpful and notice what changes over time.'],
@@ -72,6 +94,7 @@ const estimateReasons = {
   'outside-horizon': 'Recent intervals exceed the estimator’s planning horizon. Review your recorded starts.',
   'review-history': 'Review the dates in your period history before estimating the next start.',
   'expired-window': 'The previous estimate window has passed. Add the next period when it occurs.',
+  'hormonal-suppression': 'Forecasts are paused while hormonal no-bleed tracking is enabled.',
 };
 
 function periodEstimate(analysis, detail = false) {
@@ -178,7 +201,9 @@ function trackingFields(account, lang = 'en') {
     <div class="form-columns">
       ${field(t('Pregnancy start / LMP (optional)', lang), 'pregnancyStart', 'date', `max="${dateKey(new Date())}" value="${account.pregnancyStart ?? ''}"`)}
       ${field(t('Daily check-in reminder (optional)', lang), 'reminderTime', 'time', `value="${account.reminderTime ?? ''}"`)}
-    </div>`;
+    </div>
+    <label class="field"><span>${t('Contraception method', lang)}</span><select name="contraceptionMethod">${contraceptionMethods.map(([value, label]) => `<option value="${value}" ${(account.contraceptionMethod ?? 'none') === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+    <label class="setting"><input type="checkbox" name="hormonalNoBleed" ${account.hormonalNoBleed ? 'checked' : ''}><span>${t('Hormonal method without natural bleeding', lang)}</span></label>`;
 }
 
 function onboarding(image, state) {
@@ -225,8 +250,8 @@ function cycleAtAGlance(image, state, today, paused) {
   </section>`;
 }
 
-function moodChoices(image, selected, disabled = false) {
-  return moods.map(value => `<button type="button" class="choice" data-mood="${value}" aria-pressed="${selected === value}"${disabled ? ' disabled' : ''}><span class="choice-icon">${image('mood/' + value.toLowerCase(), { eager:true, decorative:true })}</span><span>${value}</span></button>`).join('');
+function moodChoices(image, selected, disabled = false, lang = 'en') {
+  return moods.map(value => `<button type="button" class="choice" data-mood="${value}" aria-pressed="${selected === value}"${disabled ? ' disabled' : ''}><span class="choice-icon">${image('mood/' + value.toLowerCase(), { eager:true, decorative:true })}</span><span>${t(value, lang)}</span></button>`).join('');
 }
 
 export function moodPortrait(image, selected) {
@@ -255,11 +280,12 @@ export function symptomForm({ today, time, quick = false, selectedDate = today }
 
 
 export function renderTodayWeek(image, state, today) {
+  const lang = languageOf(state);
   const start = new Date(today + 'T00:00:00Z');
   start.setUTCDate(start.getUTCDate() - 6);
   const days = wellnessDays({ from:start.toISOString().slice(0, 10), through:today }, state);
   const selected = days.get(state.todayWeekDay) ?? days.get(today);
-  const weekday = new Intl.DateTimeFormat('en', { weekday:'short', timeZone:'UTC' });
+  const weekday = new Intl.DateTimeFormat(lang === 'id' ? 'id' : 'en', { weekday:'short', timeZone:'UTC' });
   const dayButtons = [...days.values()].map(day => {
     const active = day === selected;
     const markers = [
@@ -267,18 +293,18 @@ export function renderTodayWeek(image, state, today) {
       day.symptoms.length && ['Symptoms', icon(insightFilters.symptoms.icon)],
       day.sleep && ['Sleep', icon(insightFilters.sleep.icon)],
     ].filter(Boolean);
-    const label = markers.length ? markers.map(([name]) => name).join(', ') : 'No records';
+    const label = markers.length ? markers.map(([name]) => name).join(', ') : t('No records', lang);
     return `<button type="button" data-today-week-day="${day.date}" aria-pressed="${active}" ${day.date === today ? 'aria-current="date"' : ''} ${active ? '' : 'tabindex="-1"'} aria-label="${formatDate(day.date)}, ${label}">
       <span>${weekday.format(new Date(day.date + 'T00:00:00Z'))}</span><time datetime="${day.date}">${Number(day.date.slice(-2))}</time><span class="today-week-marks" aria-hidden="true">${markers.map(([,mark]) => mark).join('')}</span>
     </button>`;
   });
   const empty = !selected.mood && !selected.symptoms.length && !selected.sleep;
   const actions = empty && state.account?.consent !== false ? `<div class="today-week-actions">
-      <button type="button" class="action secondary" data-action="week-symptom-dialog" data-week-date="${selected.date}">Log symptom</button>
-      <button type="button" class="action secondary" data-action="week-sleep-dialog" data-week-date="${selected.date}">Log sleep</button>
+      <button type="button" class="action secondary" data-action="week-symptom-dialog" data-week-date="${selected.date}">${t('Log symptom', lang)}</button>
+      <button type="button" class="action secondary" data-action="week-sleep-dialog" data-week-date="${selected.date}">${t('Log sleep', lang)}</button>
     </div>` : '';
   return `<section class="surface today-week" data-today-week aria-labelledby="today-week-title">
-    <h2 id="today-week-title">Last 7 days</h2>
+    <h2 id="today-week-title">${t('Last 7 days', lang)}</h2>
     <div class="today-week-days" role="group" aria-label="Daily records. Use left and right arrow keys to choose a date.">${dayButtons.join('')}</div>
     <div data-today-week-detail>${insightDayDetail(selected, undefined, { showTime:true })}${actions}</div>
   </section>`;
@@ -308,12 +334,17 @@ function home(image, state) {
   const completedSet = new Set(state.pregnancyChecklist ?? []);
   const thisWeekItems = week == null ? pregnancyChecklist : pregnancyChecklist.filter(item => week >= item.fromWeek && week <= item.toWeek);
   const doneCount = thisWeekItems.filter(item => completedSet.has(item.id)).length;
+  const habitToday = (state.habits ?? []).find(entry => entry.date === today);
+  const medsToday = (state.medications ?? []).filter(entry => entry.date === today).length;
+  const habitsStatus = habitToday || medsToday
+    ? [habitToday?.waterGlasses != null ? `${habitToday.waterGlasses} gl` : '', habitToday?.weightKg != null ? `${habitToday.weightKg} kg` : '', medsToday ? `${medsToday} med` : ''].filter(Boolean).join(' · ')
+    : t('No entry today', lang);
   return `<div class="home-heading"><p><time datetime="${today}">${displayDay}</time>${goalMode !== 'cycle' ? ` · <span>${escapeHtml(goalModes.find(([k]) => k === goalMode)?.[1] ?? '')}</span>` : ''}</p>${heading(t('Welcome', lang) + name + '.')}</div>
     <div class="home-grid">
       ${cycleAtAGlance(image, state, today, paused)}
       <section class="surface check-in"><div class="section-top"><h2>${t('Daily check-in', lang)}</h2>${link('mood', t(paused ? 'View mood history' : 'Mood details', lang), { glyph:'chevron' })}</div>
-        <div class="choice-grid">${moodChoices(image, state.mood, paused)}</div>
-        <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(checkIn.mood)} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">Energy ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">Stress ${checkIn.stress}/5</span>`}` : ''}</div>
+        <div class="choice-grid">${moodChoices(image, state.mood, paused, lang)}</div>
+        <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(t(checkIn.mood, lang))} logged</span>${checkIn.energy == null ? '' : `<span class="today-energy">${t('Energy', lang)} ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">${t('Stress', lang)} ${checkIn.stress}/5</span>`}` : ''}</div>
       </section>
       ${renderTodayWeek(image, state, today)}
       ${paused ? '' : `<section class="surface prose today-insight" aria-labelledby="daily-insight-heading">
@@ -325,6 +356,7 @@ function home(image, state) {
         ${todayLog(image, paused, 'symptoms', 'symptom-dialog', t(symptomCount ? 'Log another symptom' : 'Log symptom', lang), symptomCount ? `${quantity(symptomCount, 'entry', 'entries')} today` : t('No entries today', lang), lang)}
         ${todayLog(image, paused, 'sleep', 'sleep-dialog', t(sleepEntry ? 'Edit sleep' : 'Log sleep', lang), sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min` : t('No entry today', lang), lang)}
         ${goalMode === 'pregnancy' ? '' : todayLog(image, paused, 'fertility', 'fertility-dialog', t(fertilityEntry ? 'Edit body signals' : 'Log body signals', lang), fertilityStatus, lang)}
+        <a class="surface today-log" data-log-kind="habits" href="#/habits">${icon('heart')}<span><strong>${t('Habits & meds', lang)}</strong><span>${escapeHtml(habitsStatus)}</span></span></a>
       </section>
       <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}">${image('care/lumi', { decorative:true })}<div><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><p>${paused ? t('Read your previous conversations.', lang) : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
     </div>`;
@@ -387,30 +419,33 @@ function levelPicker(label, fieldName, current) {
 }
 
 function mood(image, state) {
+  const lang = languageOf(state);
   const today = dateKey(new Date());
   const current = state.moods.find(entry => entry.date === today);
   const paused = state.account?.consent === false;
-  return `${heading('Mood tracker', 'Notice how today feels.')}
-    <div class="content-grid"><section class="surface prose mood-card"><h2>How are you feeling today?</h2><div data-mood-hero class="mood-portrait">${moodPortrait(image, state.mood)}</div><div class="choice-grid mood-choices">${moodChoices(image, state.mood, paused)}</div>
-    ${paused ? `<p class="analysis-note">Tracking is paused. You can still review your saved history.</p>${link('privacy','Manage tracking consent',{ glyph:'right' })}`
+  return `${heading(t('Mood tracker', lang), t('Notice how today feels.', lang))}
+    <div class="content-grid"><section class="surface prose mood-card"><h2>${t('How are you feeling today?', lang)}</h2><div data-mood-hero class="mood-portrait">${moodPortrait(image, state.mood)}</div><div class="choice-grid mood-choices">${moodChoices(image, state.mood, paused, lang)}</div>
+    ${paused ? `<p class="analysis-note">${t('Tracking is paused.', lang)} You can still review your saved history.</p>${link('privacy','Manage tracking consent',{ glyph:'right' })}`
     : `<form class="form-stack mood-details" data-form="checkin">
-    ${levelPicker('Energy', 'energy', current?.energy)}
-    ${levelPicker('Stress', 'stress', current?.stress)}
-    <button class="action primary" type="submit">Save check-in</button></form>
-    <form class="form-stack" data-form="journal"><label class="field"><span>Journal entry</span><textarea name="entry" rows="4" maxlength="500" required placeholder="What’s on your mind?"></textarea></label><button class="action primary" type="submit">Save entry</button></form>`}</section>
-    <div class="stack">${state.moods.length ? `<section class="surface prose"><h2>Check-in history</h2><ul class="entry-list">${state.moods.map(entry => `<li><strong>${entry.date}</strong> <span>${entry.mood}</span>${entry.energy === null ? '' : ` <span>Energy ${entry.energy}/5</span>`}${entry.stress === null ? '' : ` <span>Stress ${entry.stress}/5</span>`}</li>`).join('')}</ul></section>` : ''}
-    ${state.journal.length ? `<section class="surface prose"><h2>Journal entries</h2><ul class="entry-list">${state.journal.map(entry => `<li>${escapeHtml(entry.note)} <time>${entry.date}</time></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-journal', 'No journal entries', 'Write a few words about your day when you feel ready.')}</div></div>`;
+    ${levelPicker(t('Energy', lang), 'energy', current?.energy)}
+    ${levelPicker(t('Stress', lang), 'stress', current?.stress)}
+    <button class="action primary" type="submit">${t('Save check-in', lang)}</button></form>
+    <form class="form-stack" data-form="journal"><label class="field"><span>${t('Journal entry', lang)}</span><textarea name="entry" rows="4" maxlength="500" required placeholder="What’s on your mind?"></textarea></label><button class="action primary" type="submit">${t('Save entry', lang)}</button></form>`}</section>
+    <div class="stack">${state.moods.length ? `<section class="surface prose"><h2>${t('Check-in history', lang)}</h2><ul class="entry-list">${state.moods.map(entry => `<li><strong>${entry.date}</strong> <span>${t(entry.mood, lang)}</span>${entry.energy === null ? '' : ` <span>${t('Energy', lang)} ${entry.energy}/5</span>`}${entry.stress === null ? '' : ` <span>${t('Stress', lang)} ${entry.stress}/5</span>`}</li>`).join('')}</ul></section>` : ''}
+    ${state.journal.length ? `<section class="surface prose"><h2>${t('Journal entries', lang)}</h2><ul class="entry-list">${state.journal.map(entry => `<li>${escapeHtml(entry.note)} <time>${entry.date}</time></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-journal', t('No journal entries', lang), 'Write a few words about your day when you feel ready.')}</div></div>`;
 }
 
 function symptomScreen(image, state) {
-  return `${heading('Symptom tracker', 'Keep track of how you feel physically.', button('symptom-dialog', 'Log a symptom', { glyph: 'plus' }))}
-    ${state.symptoms.length ? `<section class="surface prose"><h2>Recent entries</h2><ul class="entry-list">${state.symptoms.map(entry => `<li><strong>${escapeHtml(entry.name)}</strong> <span>${escapeHtml(entry.severity)}</span> <time>${entry.date} ${entry.time}</time></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-symptoms', 'No symptoms logged', 'The symptoms you record appear here.')}`;
+  const lang = languageOf(state);
+  return `${heading(t('Symptom tracker', lang), t('Keep track of how you feel physically.', lang), button('symptom-dialog', t('Log a symptom', lang), { glyph: 'plus' }))}
+    ${state.symptoms.length ? `<section class="surface prose"><h2>${t('Recent entries', lang)}</h2><ul class="entry-list">${state.symptoms.map(entry => `<li><strong>${escapeHtml(entry.name)}</strong> <span>${escapeHtml(entry.severity)}</span> <time>${entry.date} ${entry.time}</time></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-symptoms', t('No symptoms logged', lang), 'The symptoms you record appear here.')}`;
 }
 
 function sleep(image, state) {
-  return `${heading('Sleep tracker', 'Record how long you slept and how it felt.', button('sleep-dialog', 'Log sleep', { glyph: 'plus' }))}
-    <div class="content-grid"><section class="surface prose"><h2>Sleep history</h2>
-    ${state.sleep.length ? `<ul class="entry-list">${state.sleep.map(entry => `<li><strong>${entry.date}</strong> <span>${Math.floor(entry.minutes / 60)} h ${entry.minutes % 60} min</span> <span>${entry.quality}</span></li>`).join('')}</ul>` : '<p>No sleep entries yet.</p>'}</section>
+  const lang = languageOf(state);
+  return `${heading(t('Sleep tracker', lang), t('Record how long you slept and how it felt.', lang), button('sleep-dialog', t('Log sleep', lang), { glyph: 'plus' }))}
+    <div class="content-grid"><section class="surface prose"><h2>${t('Sleep history', lang)}</h2>
+    ${state.sleep.length ? `<ul class="entry-list">${state.sleep.map(entry => `<li><strong>${entry.date}</strong> <span>${Math.floor(entry.minutes / 60)} h ${entry.minutes % 60} min</span> <span>${entry.quality}</span></li>`).join('')}</ul>` : `<p>${t('No sleep entries yet.', lang)}</p>`}</section>
     <section class="surface detail-image">${image('wellness/sleep-recovery', { decorative: true })}</section></div>`;
 }
 
@@ -484,6 +519,8 @@ function pregnancyScreen(image, state) {
   const paused = state.account?.consent === false;
   const completed = new Set(state.pregnancyChecklist ?? []);
   const week = preg?.weeks ?? null;
+  const kickSession = state.kickSession ?? { kicks: 0, startedAt: null };
+  const kicks = state.kicks ?? [];
   const groupFor = item => {
     if (week == null) return 'upcoming';
     if (week >= item.fromWeek && week <= item.toWeek) return 'this-week';
@@ -501,6 +538,18 @@ function pregnancyScreen(image, state) {
   }).join('');
   return `${link('home', t('Home', lang), { glyph: 'left' })}${heading(t('Pregnancy checklist', lang), preg ? `${t('Week', lang)} ${preg.weeks} + ${preg.days} · Trimester ${preg.trimester} · ${formatDate(preg.dueDate)}` : 'Set your Pregnancy start / LMP in Settings to align weekly items.')}
     <div class="content-grid"><section class="surface prose">
+      <div class="kick-counter" data-kick-counter>
+        <h2>${t('Fetal kick counter', lang)}</h2>
+        <p class="kick-count"><strong>${kickSession.kicks}</strong> ${kickSession.kicks === 1 ? 'kick' : 'kicks'}${kickSession.startedAt ? ` · started ${escapeHtml(kickSession.startedAt)}` : ''}</p>
+        ${paused ? `<p class="analysis-note">${t('Tracking is paused.', lang)}</p>` : `<div class="actions">
+          ${button('kick-tap', t('Count kick', lang), { glyph: 'plus' })}
+          <button type="button" class="action secondary" data-action="kick-save" ${kickSession.kicks ? '' : 'disabled'}>${t('Save session', lang)}</button>
+          ${kickSession.kicks ? button('kick-reset', t('Reset', lang), { style: 'text' }) : ''}
+        </div>`}
+        <h3>${t('Recent kick sessions', lang)}</h3>
+        ${kicks.length ? `<ul class="entry-list">${kicks.slice(0, 10).map(k => `<li><strong>${k.date} ${k.startedAt}</strong> <span>${k.kicks} kicks (${Math.floor(k.durationSec / 60)}m ${k.durationSec % 60}s)</span></li>`).join('')}</ul>` : `<p>${t('No kick sessions logged yet.', lang)}</p>`}
+        <p class="analysis-note">Contact your obstetric clinician promptly if you notice a sudden decrease in fetal movement.</p>
+      </div>
       ${preg ? '' : `<p>${link('settings', t('Settings', lang), { style: 'secondary', glyph: 'right' })}</p>`}
       ${groups.map(([key, label]) => {
         const items = pregnancyChecklist.filter(item => groupFor(item) === key);
@@ -511,11 +560,64 @@ function pregnancyScreen(image, state) {
     <section class="surface detail-image">${image('editorial/floral-study', { decorative: true })}</section></div>`;
 }
 
+function habitsScreen(image, state) {
+  const lang = languageOf(state);
+  const today = dateKey(new Date());
+  const paused = state.account?.consent === false;
+  const current = (state.habits ?? []).find(h => h.date === today);
+  const habits = state.habits ?? [];
+  const meds = state.medications ?? [];
+  const methodLabel = contraceptionMethods.find(([k]) => k === (state.account?.contraceptionMethod ?? 'none'))?.[1] ?? 'None';
+  return `${link('home', t('Home', lang), { glyph: 'left' })}${heading(t('Habits & meds', lang), t('Track daily hydration, weight, intimacy, custom tags, and medications.', lang))}
+    <div class="content-grid">
+      <section class="surface prose">
+        <h2>${t('Daily habits', lang)}</h2>
+        ${paused ? `<p class="analysis-note">${t('Tracking is paused.', lang)}</p>${link('privacy', t('Manage tracking', lang), { glyph: 'right' })}` : `
+          <form class="form-stack" data-form="habits">
+            ${field(t('Date', lang), 'date', 'date', `value="${today}" max="${today}" required`)}
+            <div class="form-columns">
+              ${field(t('Daily hydration (glasses)', lang), 'waterGlasses', 'number', `min="0" max="30" value="${current?.waterGlasses ?? ''}"`)}
+              ${field(t('Weight (kg)', lang), 'weightKg', 'number', `step="0.1" min="20" max="300" value="${current?.weightKg ?? ''}"`)}
+            </div>
+            <label class="field"><span>${t('Intimacy', lang)}</span><select name="intimacy"><option value="">${t('Not logged', lang)}</option>${intimacyValues.map(([val, label]) => `<option value="${val}" ${current?.intimacy === val ? 'selected' : ''}>${t(label, lang)}</option>`).join('')}</select></label>
+            ${field(t('Custom tags', lang), 'tags', 'text', `value="${escapeHtml((current?.tags ?? []).join(', '))}" placeholder="Caffeine, Workout"`)}
+            <div class="tag-chips" role="group" aria-label="Quick tags">${presetTags.map(tag => `<button type="button" class="action secondary" data-add-tag="${escapeHtml(tag)}">+ ${escapeHtml(tag)}</button>`).join('')}</div>
+            <button class="action primary" type="submit">${t('Save habits', lang)}</button>
+          </form>
+        `}
+        <h2>${t('Recent habit logs', lang)}</h2>
+        ${habits.length ? `<ul class="entry-list">${habits.slice(0, 14).map(h => `<li><strong>${h.date}</strong> <span>${[h.waterGlasses != null ? `${h.waterGlasses} glasses` : '', h.weightKg != null ? `${h.weightKg} kg` : '', h.intimacy ?? '', ...(h.tags ?? [])].filter(Boolean).join(' · ')}</span></li>`).join('')}</ul>` : `<p>${t('No habit entries yet.', lang)}</p>`}
+      </section>
+      <div class="stack">
+        <section class="surface prose">
+          <h2>${t('Medications & contraception', lang)}</h2>
+          <p class="care-note">${t('Contraception method', lang)}: <strong>${escapeHtml(methodLabel)}</strong> · ${link('settings', t('Settings', lang))}</p>
+          ${paused ? '' : `<form class="form-stack" data-form="medication">
+            <div class="form-columns">
+              ${field('Date', 'date', 'date', `value="${today}" max="${today}" required`)}
+              ${field('Time', 'time', 'time', 'value="08:00" required')}
+            </div>
+            ${field(t('Medication or supplement', lang), 'name', 'text', 'maxlength="60" required placeholder="Birth control pill"')}
+            <div class="form-columns">
+              <label class="field"><span>${t('Category', lang)}</span><select name="category">${medCategories.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+              <label class="field"><span>${t('Status', lang)}</span><select name="status"><option value="taken">${t('Taken', lang)}</option><option value="missed">${t('Missed', lang)}</option></select></label>
+            </div>
+            <button class="action primary" type="submit">${t('Save medication', lang)}</button>
+          </form>`}
+          <h3>${t('Recent medication logs', lang)}</h3>
+          ${meds.length ? `<ul class="entry-list">${meds.slice(0, 14).map(m => `<li><strong>${escapeHtml(m.name)}</strong> <span>${escapeHtml(m.category)} · ${escapeHtml(t(m.status === 'taken' ? 'Taken' : 'Missed', lang))}</span> <time>${m.date} ${m.time}</time></li>`).join('')}</ul>` : `<p>${t('No medication entries yet.', lang)}</p>`}
+        </section>
+        <section class="surface detail-image">${image('wellness/self-care', { decorative: true })}</section>
+      </div>
+    </div>`;
+}
+
 function partnerScreen(state, query) {
+  const lang = languageOf(state);
   const token = query?.get('token');
   if (token) {
     const view = state.partnerView;
-    return `${heading('Partner summary', 'Read-only cycle overview shared by your partner.')}
+    return `${heading(t('Partner summary', lang), t('Read-only cycle overview shared by your partner.', lang))}
       <section class="surface prose">${!view || view.error ? `<p>${escapeHtml(view?.error ?? 'Loading partner summary…')}</p>` : `
         <h2>${escapeHtml(view.name)}’s summary</h2>
         <p><strong>Current phase:</strong> ${escapeHtml(view.phase ?? 'undetermined')}${view.cycleDay ? ` (Cycle day ${view.cycleDay})` : ''}</p>
@@ -527,12 +629,12 @@ function partnerScreen(state, query) {
   }
   const active = state.account?.partnerShare?.active;
   const paused = state.account?.consent === false;
-  return `${link('profile', 'Back to profile', { glyph: 'left' })}${heading('Partner share', 'Share a read-only cycle phase summary using a revocable link. Journal notes and raw symptoms are never shared.')}
+  return `${link('profile', t('Back to profile', lang), { glyph: 'left' })}${heading(t('Partner share', lang), 'Share a read-only cycle phase summary using a revocable link. Journal notes and raw symptoms are never shared.')}
     <section class="surface prose">
-      <h2>Share status</h2>
+      <h2>${t('Share status', lang)}</h2>
       <p>${active ? `Active link created on ${state.account.partnerShare.createdAt?.slice(0, 10) ?? ''}. You can rotate or revoke it anytime.` : 'No active partner share link.'}</p>
       ${state.partnerShareToken ? `<p class="recovery-code"><code>${escapeHtml(location.origin + '/#/partner?token=' + state.partnerShareToken)}</code></p><p class="analysis-note">Copy this link now. For security, the full token is only shown once.</p>` : ''}
-      ${paused ? '<p class="analysis-note">Resume tracking consent in Privacy &amp; data before creating a share link.</p>' : `<div class="actions">${button('partner-share', active ? 'Rotate share link' : 'Create share link')}${active ? button('partner-revoke', 'Revoke link', { style: 'secondary' }) : ''}</div>`}
+      ${paused ? '<p class="analysis-note">Resume tracking consent in Privacy &amp; data before creating a share link.</p>' : `<div class="actions">${button('partner-share', t(active ? 'Rotate share link' : 'Create share link', lang))}${active ? button('partner-revoke', t('Revoke link', lang), { style: 'secondary' }) : ''}</div>`}
     </section>`;
 }
 
@@ -695,12 +797,36 @@ function insights(image, state) {
   const lang = languageOf(state);
   const { analysis } = state;
   const title = heading(t('Insights', lang), t('Patterns from your own records.', lang));
-  if (state.account?.consent === false || !analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count || analysis.fertility?.count)) {
+  const hs = analysis?.habitsSummary;
+  const hasHabits = (hs?.loggedDays ?? 0) > 0 || (hs?.medsTaken ?? 0) > 0 || (hs?.medsMissed ?? 0) > 0;
+  if (state.account?.consent === false || !analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count || analysis.fertility?.count || hasHabits)) {
     return title + empty(image,'empty-states/no-insights','No personal insights yet','Log a period or a wellness check-in to see your real history here.',link('cycle','Open cycle tracker',{ style:'secondary', glyph:'right' }));
   }
   const fert = analysis.fertility;
   const fertilityCard = fert?.count ? `<section class="surface prose"><h2>Body signals (last 30 days)</h2><p>${quantity(fert.count, 'logged day')} with body signal entries.</p><dl class="summary-list"><div><dt>Average BBT</dt><dd>${fert.averageBbt != null ? `${fert.averageBbt} °C` : '—'}</dd></div><div><dt>Latest LH / Mucus</dt><dd>${escapeHtml([fert.latestLh, fert.latestMucus].filter(Boolean).join(' · ') || '—')}</dd></div></dl>${link('fertility', 'View body signals', { glyph: 'right' })}</section>` : '';
-  return `${title}<div data-insights-content>${renderInsightsContent(image,state)}</div>${fertilityCard}<p class="insight-announcement" data-insight-announcement role="status"></p>`;
+  const flags = analysis.cycle.flags ?? [];
+  const flagsCard = flags.length ? `<section class="surface prose"><h2>${t('Cycle pattern notices', lang)}</h2><ul class="flag-list">${flags.map(f => `<li>${escapeHtml(f.message)}</li>`).join('')}</ul><p class="analysis-note">Observed from saved dates only; not a diagnosis. Share your Health Report with a clinician if patterns persist.</p></section>` : '';
+
+  const corr = analysis.correlations;
+  const phaseKeys = ['menstrual', 'follicular', 'fertile', 'luteal'];
+  const corrRows = corr ? phaseKeys.filter(p => (corr.symptomsByPhase?.[p]?.length ?? 0) > 0 || corr.averagesByPhase?.[p]).map(p => {
+    const syms = (corr.symptomsByPhase?.[p] ?? []).map(s => `${escapeHtml(s.name)} (${s.count})`).join(', ');
+    const avg = corr.averagesByPhase?.[p];
+    const metrics = avg ? [avg.energy != null ? `Energy ${avg.energy}/5` : '', avg.stress != null ? `Stress ${avg.stress}/5` : '', avg.sleepHours != null ? `Sleep ${avg.sleepHours} h` : ''].filter(Boolean).join(' · ') : '';
+    return `<li><strong style="text-transform:capitalize">${p}</strong> <span>${[syms, metrics].filter(Boolean).join(' — ')}</span></li>`;
+  }) : [];
+  const corrCard = corrRows.length ? `<section class="surface prose"><h2>${t('Phase patterns & correlations', lang)}</h2><ul class="entry-list">${corrRows.join('')}</ul><p class="analysis-note">Correlations group saved logs by days since each logged period start.</p></section>` : '';
+
+  const peri = analysis.perimenopause;
+  const periCard = (state.account?.goalMode === 'perimenopause' || (peri?.recent30?.total ?? 0) > 0)
+    ? `<section class="surface prose"><h2>${t('Perimenopause 30-day trend', lang)}</h2><p>Last 30 days: ${peri.recent30.hotFlashes} hot flashes, ${peri.recent30.nightSweats} night sweats, ${peri.recent30.poorSleep} poor sleep nights (trend: <strong>${escapeHtml(peri.trend)}</strong>).</p></section>`
+    : '';
+
+  const habitsCard = hasHabits
+    ? `<section class="surface prose"><h2>${t('Habits & meds summary', lang)}</h2><dl class="summary-list"><div><dt>${t('Average water', lang)}</dt><dd>${hs.averageWater != null ? `${hs.averageWater} glasses` : '—'}</dd></div><div><dt>${t('Latest weight', lang)}</dt><dd>${hs.latestWeight != null ? `${hs.latestWeight} kg` : '—'}</dd></div><div><dt>${t('Meds taken / missed', lang)}</dt><dd>${hs.medsTaken} / ${hs.medsMissed}</dd></div></dl>${hs.topTags.length ? `<p class="care-note">Top tags: ${hs.topTags.map(tg => `${escapeHtml(tg.name)} (${tg.count})`).join(', ')}</p>` : ''}${link('habits', t('Habits & meds', lang), { glyph: 'right' })}</section>`
+    : '';
+
+  return `${title}<div data-insights-content>${renderInsightsContent(image,state)}</div>${flagsCard}${corrCard}${fertilityCard}${periCard}${habitsCard}<p class="insight-announcement" data-insight-announcement role="status"></p>`;
 }
 
 export const carePrompts = [
@@ -761,6 +887,7 @@ function companion(image, state, query) {
 }
 
 function report(image, state) {
+  const lang = languageOf(state);
   const today = dateKey(new Date());
   const selection = state.report ?? defaultReportRange(today);
   const data = buildReport(state, selection);
@@ -769,25 +896,25 @@ function report(image, state) {
     [data.symptoms.length, 'Symptom entries'], [data.sleep.length, 'Sleep entries'],
   ];
   const groups = reportSections(data).filter(group => group.rows.length);
-  const options = `<section class="surface prose report-options"><h2>Report options</h2>
+  const options = `<section class="surface prose report-options"><h2>${t('Report options', lang)}</h2>
       <form class="form-stack" data-form="report"><div class="form-columns">
         ${field('Start date', 'from', 'date', `value="${selection.from}" min="1900-01-01" max="${today}" required`)}
         ${field('End date', 'to', 'date', `value="${selection.to}" min="1900-01-01" max="${today}" required`)}
       </div><p class="care-note">Select up to 366 days. The downloaded file contains private information.</p>
       <label class="setting"><input type="checkbox" name="notes" ${selection.includeNotes ? 'checked' : ''}><span>Include personal journal notes</span></label>
-      <div class="actions"><button type="submit" name="intent" value="preview" class="action secondary">Preview report</button>
-        <button type="submit" name="intent" value="pdf" class="action primary">Download PDF</button>
-        <button type="submit" name="intent" value="csv" class="action secondary">Download CSV</button></div>
+      <div class="actions"><button type="submit" name="intent" value="preview" class="action secondary">${t('Preview report', lang)}</button>
+        <button type="submit" name="intent" value="pdf" class="action primary">${t('Download PDF', lang)}</button>
+        <button type="submit" name="intent" value="csv" class="action secondary">${t('Download CSV', lang)}</button></div>
       </form>
     </section>`;
-  return `${heading('Health report', 'Choose the dates and records you want to review or share.')}
+  return `${heading(t('Health report', lang), t('Choose the dates and records you want to review or share.', lang))}
     <div class="report-dashboard">
     <section class="surface prose report-preview" id="report-preview" tabindex="-1" aria-labelledby="report-preview-title">
-      <div class="section-top"><h2 id="report-preview-title">Report preview</h2><span>${formatDate(data.from)} – ${formatDate(data.to)}</span></div>
+      <div class="section-top"><h2 id="report-preview-title">${t('Report preview', lang)}</h2><span>${formatDate(data.from)} – ${formatDate(data.to)}</span></div>
       <div class="report-dial"><strong>${data.periods.length + data.moods.length + data.symptoms.length + data.sleep.length + data.notes.length}</strong><span>Tracking entries</span></div>
       <dl class="report-metrics">${metrics.map(([value,label]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
       <p>${selection.includeNotes ? 'Journal notes are included when available.' : 'Journal notes are excluded.'}</p>
-      ${button('show-report-options', 'Export report', { glyph:'download' })}
+      ${button('show-report-options', t('Export report', lang), { glyph:'download' })}
       ${groups.length ? groups.map((group, index) => `<details class="report-detail" ${index === 0 ? 'open' : ''}><summary>${group.title}</summary>
         <div class="table-scroll" tabindex="0" role="region" aria-label="${group.title}"><table>
         <thead><tr>${group.headers.map(cell => `<th scope="col">${cell}</th>`).join('')}</tr></thead>
@@ -796,7 +923,8 @@ function report(image, state) {
     </section>${options}</div>`;
 }
 
-function library(image, query) {
+function library(image, query, state) {
+  const lang = languageOf(state);
   const filter = categories.includes(query.get('topic')) ? query.get('topic') : 'All';
   const search = (query.get('q') ?? '').slice(0,120);
   const address = (topic = filter, article) => {
@@ -808,18 +936,18 @@ function library(image, query) {
   };
   if (query.has('article')) {
     const article = articles.find(item => item.id === query.get('article'));
-    if (!article) return heading('Article unavailable', 'Find another topic in the Wellness library.', link(address(), 'Back to library', { style:'secondary' }));
-    return `${link(address(), 'Back to library', { glyph:'left' })}${heading(article.title, article.summary)}
+    if (!article) return heading('Article unavailable', 'Find another topic in the Wellness library.', link(address(), t('Back to library', lang), { style:'secondary' }));
+    return `${link(address(), t('Back to library', lang), { glyph:'left' })}${heading(article.title, article.summary)}
       <article class="surface story library-article">${image(article.image, { className:'library-hero' })}
         <div class="article-text">${article.sections.map(([title,text]) => `<section><h2>${title}</h2><p>${text}</p></section>`).join('')}
         <section><h2>Sources</h2><ul class="article-sources">${article.sources.map(([name,src]) => `<li><a href="${src}" target="_blank" rel="noopener noreferrer">${name}</a></li>`).join('')}</ul></section></div>
       </article>`;
   }
   const results = findArticles(filter, search);
-  return `${heading('Wellness library', 'Read about cycle health, nutrition, movement, and everyday care.')}
+  return `${heading(t('Wellness library', lang), t('Read about cycle health, nutrition, movement, and everyday care.', lang))}
     <form data-form="library" class="library-search"><input type="hidden" name="topic" value="${filter}">
-      ${field('Search articles', 'search', 'search', `value="${escapeHtml(search)}" maxlength="120" placeholder="Try hormones or sleep"`)}
-      <button type="submit" class="action primary">Search</button>${search ? `<a class="action secondary" href="#/wellness${filter === 'All' ? '' : '?topic=' + encodeURIComponent(filter)}">Clear search</a>` : ''}
+      ${field(t('Search articles', lang), 'search', 'search', `value="${escapeHtml(search)}" maxlength="120" placeholder="Try hormones or sleep"`)}
+      <button type="submit" class="action primary">${t('Search', lang)}</button>${search ? `<a class="action secondary" href="#/wellness${filter === 'All' ? '' : '?topic=' + encodeURIComponent(filter)}">${t('Clear search', lang)}</a>` : ''}
     </form>
     <nav aria-label="Wellness topics" class="filters">${categories.map(topic => `<a href="#/${address(topic)}" class="action secondary" ${topic === filter ? 'aria-current="true"' : ''}>${topic}</a>`).join('')}</nav>
     ${results.length ? `<div class="library-grid">${results.map((article,index) => `<article class="surface story${index === 0 && filter === 'All' && !search ? ' story-feature' : ''}"><a href="#/${address(filter, article.id)}" class="story-link">
@@ -833,8 +961,8 @@ function profile(state) {
   const initials = name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase();
   const links = [
     ['settings', t('Settings', lang), 'settings'], ['privacy', t('Privacy & data', lang), 'shield'],
-    ['fertility', t('Body signals & BBT', lang), 'cycle'], ['pregnancy', t('Pregnancy checklist', lang), 'heart'],
-    ['partner', t('Partner share', lang), 'heart'],
+    ['habits', t('Habits & meds', lang), 'heart'], ['fertility', t('Body signals & BBT', lang), 'cycle'],
+    ['pregnancy', t('Pregnancy checklist', lang), 'heart'], ['partner', t('Partner share', lang), 'heart'],
     ['report', t('Health report', lang), 'download'], ['wellness', t('Wellness library', lang), 'book'], ['sleep', t('Sleep tracker', lang), 'moon'],
   ];
   return `${heading(t('Profile', lang))}
@@ -856,6 +984,10 @@ function settings(state) {
   const bbtCount = preview?.entries?.filter(e => e.type === 'bbt').length ?? 0;
   return `${link('profile', t('Back to profile', lang), { glyph: 'left' })}${heading(t('Settings', lang), t('Adjust your tracking and interface preferences.', lang))}
     <form class="surface prose form-stack" data-form="settings"><label class="field"><span>${t('Display name', lang)}</span><input name="name" maxlength="60" value="${escapeHtml(state.name)}" required></label>${trackingFields(account, lang)}<label class="setting"><input type="checkbox" name="motion" ${state.reduceMotion ? 'checked' : ''}> ${t('Reduce interface motion', lang)}</label><button class="action primary" type="submit">${t('Apply preferences', lang)}</button></form>
+    <section class="surface prose"><h2>${t('Quick-lock PIN', lang)}</h2>
+      <p>${account.hasPin ? 'A 4 to 6 digit quick-lock PIN is enabled on this account.' : 'Add an optional 4 to 6 digit PIN to lock LUNARA without signing out.'}</p>
+      ${button('pin-dialog', t(account.hasPin ? 'Change or remove PIN' : 'Set PIN', lang), { style: 'secondary' })}
+    </section>
     <section class="surface prose"><h2>${t('Daily reminder', lang)}</h2>
       <p>${account.reminderTime ? `Scheduled local check-in time: ${escapeHtml(account.reminderTime)}.` : 'Set a reminder time above to enable daily check-in notifications while LUNARA is open.'}</p>
       ${perm === 'granted' ? `<p class="analysis-note">${t('Notifications enabled', lang)}</p>`
@@ -885,23 +1017,24 @@ function settings(state) {
 }
 
 function privacy(state) {
+  const lang = languageOf(state);
   const account = state.account;
   const back = account?.onboarded ? 'settings' : 'onboarding';
   const live = account?.consent;
   return `${link(back, account?.onboarded ? 'Back to settings' : 'Back to setup', { glyph:'left' })}
-    ${heading('Privacy &amp; data', 'Control tracking consent, download your data, or delete this local account.')}
+    ${heading(t('Privacy & data', lang), t('Control tracking consent, download your data, or delete this local account.', lang))}
     <div class="stack privacy-options">
-      <section class="surface prose"><h2>Tracking consent</h2>
+      <section class="surface prose"><h2>${t('Tracking consent', lang)}</h2>
         <p>${account?.onboarded ? live ? 'Tracking and AI Care are active. Sharing a saved-record summary still requires permission for each AI Care question.' : 'Tracking and new AI Care messages are paused. You can still read or export saved records.' : 'The initial tracking setup records your choice to store health entries on this device.'}</p>
-        ${account?.onboarded ? button('privacy-consent-dialog', live ? 'Withdraw tracking consent' : 'Resume tracking', { style:'secondary' }) : ''}
+        ${account?.onboarded ? button('privacy-consent-dialog', t(live ? 'Withdraw tracking consent' : 'Resume tracking', lang), { style:'secondary' }) : ''}
       </section>
-      <section class="surface prose"><h2>Download account data</h2>
+      <section class="surface prose"><h2>${t('Download account data', lang)}</h2>
         <p>Download a JSON file with account details, tracking entries, consent history, and AI Care messages. It contains private information.</p>
-        ${button('privacy-export-dialog', 'Export account data', { style:'secondary' })}
+        ${button('privacy-export-dialog', t('Export account data', lang), { style:'secondary' })}
       </section>
-      <section class="surface prose"><h2>Delete account</h2>
+      <section class="surface prose"><h2>${t('Delete account', lang)}</h2>
         <p>Permanently removes your account, tracking entries, and conversations from the active database on this installation. Existing downloads and prior backups are managed separately.</p>
-        ${button('privacy-delete-dialog', 'Delete account', { style:'danger' })}
+        ${button('privacy-delete-dialog', t('Delete account', lang), { style:'danger' })}
       </section>
     </div>`;
 }
@@ -911,8 +1044,8 @@ export function renderScreen(route, image, state) {
     welcome: () => welcome(image, state), login: () => auth(image, false), register: () => auth(image, true), recovery: () => recovery(image),
     onboarding: () => onboarding(image, state), home: () => home(image, state),
     cycle: () => cycle(image, state), 'cycle-details': () => cycleDetail(image, route.query),
-    mood: () => mood(image, state), symptoms: () => symptomScreen(image, state), sleep: () => sleep(image, state), fertility: () => fertilityScreen(image, state), pregnancy: () => pregnancyScreen(image, state), insights: () => insights(image, state),
-    companion: () => companion(image, state, route.query), report: () => report(image, state), wellness: () => library(image, route.query),
+    mood: () => mood(image, state), symptoms: () => symptomScreen(image, state), sleep: () => sleep(image, state), fertility: () => fertilityScreen(image, state), pregnancy: () => pregnancyScreen(image, state), habits: () => habitsScreen(image, state), insights: () => insights(image, state),
+    companion: () => companion(image, state, route.query), report: () => report(image, state), wellness: () => library(image, route.query, state),
     profile: () => profile(state), settings: () => settings(state), privacy: () => privacy(state), partner: () => partnerScreen(state, route.query),
   };
   return screens[route.name]();

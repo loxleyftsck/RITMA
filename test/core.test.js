@@ -218,6 +218,64 @@ test('perimenopause, pregnancy checklist, UI language, and health import respect
   }
 });
 
+test('habits, medications, kick counter, contraception mode, and PIN quick-lock enforce validation, consent, and privacy', async () => {
+  const server = await listen(':memory:');
+  try {
+    const owner = await server.call('register', { body: registration });
+    const post = (path, body) => server.call(path, { session: owner, body });
+
+    const prefs = await post('preferences', { ...setup, contraceptionMethod: 'pill', hormonalNoBleed: true });
+    assert.equal(prefs.status, 200);
+    assert.equal(prefs.json.user.contraceptionMethod, 'pill');
+    assert.equal(prefs.json.user.hormonalNoBleed, true);
+    assert.equal(prefs.json.analysis.cycle.next.status, 'hormonal-suppression');
+
+    const habit = await post('habits', { date: day, waterGlasses: 8, weightKg: 58.5, intimacy: 'protected', tags: ['Caffeine', 'Workout'] });
+    assert.equal(habit.status, 200);
+    assert.equal(habit.json.habits[0].waterGlasses, 8);
+    assert.equal(habit.json.habits[0].weightKg, 58.5);
+    assert.deepEqual(habit.json.habits[0].tags, ['Caffeine', 'Workout']);
+
+    const med = await post('medication', { id: randomUUID(), date: day, time: '08:00', name: 'Birth control pill', category: 'contraception', status: 'taken' });
+    assert.equal(med.status, 200);
+    assert.equal(med.json.medications[0].name, 'Birth control pill');
+
+    const kick = await post('kicks', { id: randomUUID(), date: day, startedAt: '10:00', kicks: 5, durationSec: 120 });
+    assert.equal(kick.status, 200);
+    assert.equal(kick.json.kicks[0].kicks, 5);
+
+    assert.equal((await post('security/pin', { action: 'set', password: 'Wrong password!', pin: '2468' })).status, 403);
+    const pinSet = await post('security/pin', { action: 'set', password: registration.password, pin: '2468' });
+    assert.equal(pinSet.status, 200);
+    assert.equal(pinSet.json.user.hasPin, true);
+    assert.doesNotMatch(JSON.stringify(pinSet.json), /pin_hash/);
+
+    assert.equal((await post('security/pin/verify', { pin: '0000' })).status, 403);
+    assert.equal((await post('security/pin/verify', { pin: '2468' })).json.unlocked, true);
+
+    const exported = await post('privacy/export', { password: registration.password });
+    assert.equal(exported.status, 200);
+    assert.doesNotMatch(JSON.stringify(exported.json), /pin_hash|2468/);
+
+    const pinClear = await post('security/pin', { action: 'clear', password: registration.password });
+    assert.equal(pinClear.status, 200);
+    assert.equal(pinClear.json.user.hasPin, false);
+
+    const peer = await server.call('register', { body: { ...registration, email: 'peer-p14@example.test' } });
+    const peerSession = await server.call('session', { session: peer });
+    assert.deepEqual(peerSession.json.habits, []);
+    assert.deepEqual(peerSession.json.medications, []);
+    assert.deepEqual(peerSession.json.kicks, []);
+
+    await post('privacy/consent', { granted: false });
+    assert.equal((await post('habits', { date: day, waterGlasses: 4 })).status, 403);
+    assert.equal((await post('medication', { id: randomUUID(), date: day, time: '09:00', name: 'Iron', category: 'supplement', status: 'taken' })).status, 403);
+    assert.equal((await post('kicks', { id: randomUUID(), date: day, startedAt: '11:00', kicks: 3, durationSec: 30 })).status, 403);
+  } finally {
+    await server.close();
+  }
+});
+
 test('sessions expire after idle and absolute limits and sign-in limits return Retry-After', async () => {
   let current = Date.now();
   const server = await listen(':memory:', null, () => current);

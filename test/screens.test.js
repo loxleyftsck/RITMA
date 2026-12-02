@@ -14,8 +14,8 @@ const preview = {
   selectedDate: '', month: { year: 2024, month: 1 }, companionTopic: -1, reduceMotion: false,
 };
 
-test('all 21 routes render a page heading and resolve every artwork reference', async () => {
-  assert.equal(routes.size, 21);
+test('all 22 routes render a page heading and resolve every artwork reference', async () => {
+  assert.equal(routes.size, 22);
   for (const route of routes) {
     const markup = renderScreen(routeFromHash('#/' + route), image, preview);
     assert.match(markup, /<h1 id="page-title"/, route);
@@ -335,4 +335,61 @@ test('Phase 13 renders BBT curve chart, Indonesian UI, pregnancy checklist, and 
   const settingsMarkup = renderScreen(routeFromHash('#/settings'), image, preview);
   assert.match(settingsMarkup, /<select name="language"/);
   assert.match(settingsMarkup, /data-form="healthImport"/);
+});
+
+test('Phase 14 renders habits, kick counter, insights correlations/flags/perimenopause, PIN settings, and Indonesian screens', () => {
+  const today = dateKey(new Date());
+  const habitsMarkup = renderScreen(routeFromHash('#/habits'), image, {
+    ...preview,
+    account: { consent: true, contraceptionMethod: 'pill', language: 'id' },
+    habits: [{ date: today, waterGlasses: 8, weightKg: 58.5, intimacy: 'protected', tags: ['Caffeine'] }],
+    medications: [{ date: today, time: '08:00', name: 'Birth control pill', category: 'contraception', status: 'taken' }],
+  });
+  assert.match(habitsMarkup, /Kebiasaan &amp; obat|Kebiasaan & obat/);
+  assert.match(habitsMarkup, /8 glasses/);
+  assert.match(habitsMarkup, /Birth control pill/);
+
+  const pregMarkup = renderScreen(routeFromHash('#/pregnancy'), image, {
+    ...preview,
+    account: { consent: true, goalMode: 'pregnancy' },
+    kickSession: { kicks: 4, startedAt: '10:15' },
+    kicks: [{ date: today, startedAt: '09:00', kicks: 10, durationSec: 300 }],
+    analysis: { goalMode: 'pregnancy', pregnancy: { weeks: 28, days: 1, trimester: 3, dueDate: '2027-02-20' }, cycle: { next: {} }, wellness: {} },
+  });
+  assert.match(pregMarkup, /data-kick-counter/);
+  assert.match(pregMarkup, /<strong>4<\/strong> kicks/);
+  assert.match(pregMarkup, /10 kicks/);
+
+  const insightsMarkup = renderScreen(routeFromHash('#/insights'), image, {
+    ...preview,
+    account: { consent: true, goalMode: 'perimenopause' },
+    analysis: {
+      goalMode: 'perimenopause',
+      cycle: {
+        loggedPeriods: 2,
+        intervals: [{ from: '2026-10-01', to: '2026-10-20', days: 19 }],
+        medianDays: 19,
+        medianPeriodDays: 5,
+        flags: [{ code: 'short-cycle', message: 'One or more recent cycle intervals were shorter than 21 days.' }],
+        next: { status: 'insufficient-history' },
+      },
+      wellness: { from: '2026-11-01', through: '2026-11-30', moodDays: 1, moodCounts: [], symptomCount: 1, symptomDays: 1, symptomCounts: [], energy: { count: 0, average: null }, stress: { count: 0, average: null }, sleepMinutes: { count: 0, average: null } },
+      correlations: { symptomsByPhase: { menstrual: [{ name: 'Cramps', count: 2 }] }, averagesByPhase: { menstrual: { energy: 2, stress: 4, sleepHours: 7, days: 1 } } },
+      perimenopause: { recent30: { hotFlashes: 3, nightSweats: 1, poorSleep: 2, total: 6 }, trend: 'increasing' },
+      habitsSummary: { loggedDays: 2, averageWater: 7.5, latestWeight: 58.2, intimacyDays: 1, topTags: [{ name: 'Workout', count: 2 }], medsTaken: 2, medsMissed: 0 },
+    },
+  });
+  assert.match(insightsMarkup, /Cycle pattern notices/);
+  assert.match(insightsMarkup, /Phase patterns & correlations/);
+  assert.match(insightsMarkup, /Perimenopause 30-day trend/);
+  assert.match(insightsMarkup, /Habits & meds summary/);
+
+  const settingsMarkup = renderScreen(routeFromHash('#/settings'), image, { ...preview, account: { consent: true, hasPin: true } });
+  assert.match(settingsMarkup, /<select name="contraceptionMethod"/);
+  assert.match(settingsMarkup, /name="hormonalNoBleed"/);
+  assert.match(settingsMarkup, /data-action="pin-dialog"/);
+
+  for (const [route, expected] of [['#/mood', /Pelacak suasana hati/], ['#/symptoms', /Pelacak gejala/], ['#/sleep', /Pelacak tidur/]]) {
+    assert.match(renderScreen(routeFromHash(route), image, { ...preview, account: { consent: true, language: 'id' } }), expected);
+  }
 });

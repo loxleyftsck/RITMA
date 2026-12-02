@@ -229,7 +229,160 @@ function fertilitySummary(fertility = [], today) {
   };
 }
 
-export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [], fertility = [], goalMode = 'cycle', pregnancyStart = null }, asOf) {
+function cycleFlags(recent, closed) {
+  const flags = [];
+  const days = recent.map(entry => entry.days);
+  if (days.some(d => d < 21)) {
+    flags.push({ code: 'short-cycle', message: 'One or more recent cycle intervals were shorter than 21 days.' });
+  }
+  if (days.some(d => d > 35)) {
+    flags.push({ code: 'long-cycle', message: 'One or more recent cycle intervals were longer than 35 days.' });
+  }
+  if (days.length >= 3 && (Math.max(...days) - Math.min(...days)) > 7) {
+    flags.push({ code: 'high-variability', message: 'Recent cycle lengths varied by more than 7 days.' });
+  }
+  if (closed.some(r => (r.end - r.start + 1) > 7)) {
+    flags.push({ code: 'prolonged-bleeding', message: 'One or more recorded periods lasted longer than 7 days.' });
+  }
+  return flags;
+}
+
+function phaseForDate(records, day) {
+  let latest = null;
+  for (const r of records) {
+    if (r.start <= day) latest = r;
+    else break;
+  }
+  if (!latest) return null;
+  const offset = day - latest.start;
+  if (offset > 45) return null;
+  if ((latest.end !== null && day <= latest.end) || offset < 5) return 'menstrual';
+  if (offset < 11) return 'follicular';
+  if (offset < 16) return 'fertile';
+  return 'luteal';
+}
+
+function phaseCorrelations(records, moods, symptoms, sleep) {
+  const phaseKeys = ['menstrual', 'follicular', 'fertile', 'luteal'];
+  const symptomMaps = Object.fromEntries(phaseKeys.map(p => [p, new Map()]));
+  const displayNames = new Map();
+  for (const s of symptoms) {
+    const day = dayNumber(s?.date);
+    if (day === null || typeof s?.name !== 'string') continue;
+    const phase = phaseForDate(records, day);
+    if (!phase) continue;
+    const trimmed = s.name.trim();
+    const key = trimmed.toLocaleLowerCase('en');
+    if (!key) continue;
+    displayNames.set(key, trimmed);
+    symptomMaps[phase].set(key, (symptomMaps[phase].get(key) ?? 0) + 1);
+  }
+  const symptomsByPhase = {};
+  for (const p of phaseKeys) {
+    symptomsByPhase[p] = [...symptomMaps[p].entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en'))
+      .slice(0, 3)
+      .map(([key, count]) => ({ name: displayNames.get(key), count }));
+  }
+
+  const buckets = Object.fromEntries(phaseKeys.map(p => [p, { energy: [], stress: [], sleep: [], dates: new Set() }]));
+  for (const m of moods) {
+    const day = dayNumber(m?.date);
+    if (day === null) continue;
+    const phase = phaseForDate(records, day);
+    if (!phase) continue;
+    buckets[phase].dates.add(m.date);
+    if (Number.isInteger(m.energy) && m.energy >= 1 && m.energy <= 5) buckets[phase].energy.push(m.energy);
+    if (Number.isInteger(m.stress) && m.stress >= 1 && m.stress <= 5) buckets[phase].stress.push(m.stress);
+  }
+  for (const sl of sleep) {
+    const day = dayNumber(sl?.date);
+    if (day === null || !Number.isInteger(sl?.minutes) || sl.minutes < 0 || sl.minutes > 1440) continue;
+    const phase = phaseForDate(records, day);
+    if (!phase) continue;
+    buckets[phase].dates.add(sl.date);
+    buckets[phase].sleep.push(sl.minutes / 60);
+  }
+  const averagesByPhase = {};
+  const round1 = v => v === null ? null : Math.round(v * 10) / 10;
+  for (const p of phaseKeys) {
+    const b = buckets[p];
+    if (b.dates.size || b.energy.length || b.stress.length || b.sleep.length) {
+      averagesByPhase[p] = {
+        energy: round1(average(b.energy)),
+        stress: round1(average(b.stress)),
+        sleepHours: round1(average(b.sleep)),
+        days: b.dates.size,
+      };
+    }
+  }
+  return { symptomsByPhase, averagesByPhase };
+}
+
+function perimenopauseTrend(symptoms, sleep, today) {
+  const countWindow = (from, to) => {
+    let hotFlashes = 0, nightSweats = 0, poorSleep = 0;
+    for (const s of symptoms) {
+      const d = dayNumber(s?.date);
+      if (d === null || d < from || d > to || typeof s?.name !== 'string') continue;
+      const lower = s.name.trim().toLocaleLowerCase('en');
+      if (lower === 'hot flashes') hotFlashes++;
+      else if (lower === 'night sweats') nightSweats++;
+    }
+    for (const sl of sleep) {
+      const d = dayNumber(sl?.date);
+      if (d === null || d < from || d > to) continue;
+      if (sl.quality === 'Poor') poorSleep++;
+    }
+    return { hotFlashes, nightSweats, poorSleep, total: hotFlashes + nightSweats + poorSleep };
+  };
+  const recent30 = countWindow(today - 29, today);
+  const prior30 = countWindow(today - 59, today - 30);
+  let trend = 'steady';
+  if (recent30.total === 0 && prior30.total === 0) trend = 'insufficient-data';
+  else if (recent30.total > prior30.total + 1) trend = 'increasing';
+  else if (recent30.total + 1 < prior30.total) trend = 'decreasing';
+  return { recent30, prior30, trend };
+}
+
+function habitsSummary(habits = [], medications = [], today) {
+  const first = today - (WELLNESS_DAYS - 1);
+  const inWindow = r => {
+    const d = dayNumber(r?.date);
+    return d !== null && d >= first && d <= today;
+  };
+  const recentHabits = habits.filter(inWindow);
+  const recentMeds = medications.filter(inWindow);
+  const waterValues = recentHabits.map(h => h.waterGlasses).filter(v => Number.isInteger(v) && v >= 0 && v <= 30);
+  const weighted = recentHabits
+    .filter(h => typeof h.weightKg === 'number' && Number.isFinite(h.weightKg))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const tagCounts = new Map();
+  for (const h of recentHabits) {
+    for (const tag of (Array.isArray(h.tags) ? h.tags : [])) {
+      if (typeof tag === 'string' && tag.trim()) {
+        const clean = tag.trim();
+        tagCounts.set(clean, (tagCounts.get(clean) ?? 0) + 1);
+      }
+    }
+  }
+  const topTags = [...tagCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en'))
+    .slice(0, 5)
+    .map(([name, count]) => ({ name, count }));
+  const avgWater = average(waterValues);
+  return {
+    loggedDays: new Set(recentHabits.map(h => h.date)).size,
+    averageWater: avgWater === null ? null : Math.round(avgWater * 10) / 10,
+    latestWeight: weighted[0]?.weightKg ?? null,
+    intimacyDays: recentHabits.filter(h => h.intimacy === 'protected' || h.intimacy === 'unprotected').length,
+    topTags,
+    medsTaken: recentMeds.filter(m => m.status === 'taken').length,
+    medsMissed: recentMeds.filter(m => m.status === 'missed').length,
+  };
+}
+
+export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [], fertility = [], habits = [], medications = [], kicks = [], goalMode = 'cycle', pregnancyStart = null, hormonalNoBleed = false }, asOf) {
   const today = dayNumber(asOf);
   if (today === null) throw new TypeError('Provide a valid local calendar date');
   const { records, needsReview } = normalizeCycles(cycles, today);
@@ -237,15 +390,20 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
   const latest = records.at(-1);
   const recent = intervals.slice(-HISTORY_SIZE);
   const closed = records.filter(record => record.hasDuration);
-  const next = estimate(recent, latest, today, needsReview || interrupted);
+  const suppressed = Boolean(hormonalNoBleed);
+  const next = suppressed ? { status: 'hormonal-suppression' } : estimate(recent, latest, today, needsReview || interrupted);
   const recorded = closed.some(record => record.start <= today && today <= record.end) || latest?.start === today;
-  const estimated = next.status === 'estimated' && next.from <= asOf && asOf <= next.to;
+  const estimated = !suppressed && next.status === 'estimated' && next.from <= asOf && asOf <= next.to;
   const medianDays = median(intervals.map(entry => entry.days));
   const medianPeriodDays = median(closed.map(entry => entry.end - entry.start + 1));
   const wellness = wellnessSummary({ moods, symptoms, sleep }, today);
+  const estimatedPhase = suppressed
+    ? { phase: 'undetermined', cycleDay: null, fertileWindow: null, disclaimer: 'Cycle forecasts are paused while hormonal no-bleed tracking is enabled.' }
+    : estimatePhase({ records, closed, next, medianDays, medianPeriodDays, today, asOf, recorded, estimated });
   return {
     asOf,
     goalMode,
+    hormonalNoBleed: suppressed,
     pregnancy: goalMode === 'pregnancy' ? estimatePregnancy(pregnancyStart, today) : null,
     cycle: {
       loggedPeriods: records.length,
@@ -255,8 +413,9 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
       intervals,
       medianDays,
       medianPeriodDays,
-      phaseToday: recorded ? 'recorded-menstrual-day' : estimated ? 'estimated-menstrual-start' : 'undetermined',
-      estimatedPhase: estimatePhase({ records, closed, next, medianDays, medianPeriodDays, today, asOf, recorded, estimated }),
+      phaseToday: suppressed ? 'undetermined' : recorded ? 'recorded-menstrual-day' : estimated ? 'estimated-menstrual-start' : 'undetermined',
+      estimatedPhase,
+      flags: cycleFlags(recent, closed),
       next,
     },
     wellness: {
@@ -264,5 +423,9 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
       wellbeing: wellbeingScore(wellness),
     },
     fertility: fertilitySummary(fertility, today),
+    correlations: phaseCorrelations(records, moods, symptoms, sleep),
+    perimenopause: perimenopauseTrend(symptoms, sleep, today),
+    habitsSummary: habitsSummary(habits, medications, today),
+    kicksCount: Array.isArray(kicks) ? kicks.length : 0,
   };
 }

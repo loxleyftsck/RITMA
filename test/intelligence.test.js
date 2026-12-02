@@ -121,10 +121,14 @@ test('schema upgrade preserves previously saved rows and associates legacy prove
     prior.close();
     const migrated = openDatabase(file);
     try {
-      assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 6);
+      assert.equal(migrated.prepare('PRAGMA user_version').get().user_version, 7);
       assert.equal(migrated.prepare("SELECT source FROM cycles WHERE user_id='sample'").get().source, 'legacy');
       assert.ok(migrated.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='pregnancy_checklists'").get());
+      assert.ok(migrated.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='daily_habits'").get());
+      assert.ok(migrated.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='medication_logs'").get());
+      assert.ok(migrated.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name='kick_logs'").get());
       assert.ok(migrated.prepare('PRAGMA table_info(users)').all().some(col => col.name === 'ui_language'));
+      assert.ok(migrated.prepare('PRAGMA table_info(users)').all().some(col => col.name === 'pin_hash'));
     } finally {
       migrated.close();
     }

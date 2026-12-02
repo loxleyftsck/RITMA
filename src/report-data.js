@@ -60,13 +60,15 @@ export function buildReport(records, filter) {
   const symptoms = records.symptoms.filter(inRange).sort((a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   const sleep = records.sleep.filter(inRange).sort((a,b) => a.date.localeCompare(b.date));
   const fertility = (records.fertility ?? []).filter(inRange).sort((a,b) => a.date.localeCompare(b.date));
+  const habits = (records.habits ?? []).filter(inRange).sort((a,b) => a.date.localeCompare(b.date));
+  const medications = (records.medications ?? []).filter(inRange).sort((a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   const notes = includeNotes ? records.journal.filter(inRange).sort((a,b) => a.date.localeCompare(b.date)) : [];
   const intervals = (records.analysis?.cycle.intervals ?? []).filter(entry => observedInterval(entry, from, to));
   const moodScores = key => moods.map(entry => entry[key]).filter(value => Number.isInteger(value) && value >= 1 && value <= 5);
   const energy = moodScores('energy');
   const stress = moodScores('stress');
   return {
-    from, to, includeNotes, periods, moods, symptoms, sleep, fertility, notes, intervals,
+    from, to, includeNotes, periods, moods, symptoms, sleep, fertility, habits, medications, notes, intervals,
     summary: {
       recordedDays: periods.reduce((sum,row) => sum + row.recordedDays, 0),
       moodCounts: groupCount(moods.map(entry => entry.mood)),
@@ -99,6 +101,10 @@ export function reportSections(report) {
       rows:report.sleep.map(row => [row.date,String(row.minutes),row.quality]) },
     ...((report.fertility?.length ?? 0) ? [{ title:'Body signals & fertility', headers:['Date','BBT (°C)','Mucus','LH / Flow'], widths:[.25,.20,.27,.28],
       rows:report.fertility.map(row => [row.date, safe(row.bbt), safe(row.mucus), [row.lh, row.flow].filter(Boolean).join(' / ')]) }] : []),
+    ...((report.habits?.length ?? 0) ? [{ title:'Daily habits', headers:['Date','Water','Weight (kg)','Intimacy / Tags'], widths:[.22,.14,.18,.46],
+      rows:report.habits.map(row => [row.date, safe(row.waterGlasses), safe(row.weightKg), [row.intimacy, ...(row.tags ?? [])].filter(Boolean).join(', ')]) }] : []),
+    ...((report.medications?.length ?? 0) ? [{ title:'Medications & contraception', headers:['Date','Time','Name','Status'], widths:[.22,.14,.42,.22],
+      rows:report.medications.map(row => [row.date, row.time, row.name, `${row.category} (${row.status})`]) }] : []),
     ...(report.includeNotes ? [{ title:'Personal journal notes', headers:['Date','Note'], widths:[.25,.75],
       rows:report.notes.map(row => [row.date,row.note]) }] : []),
   ];

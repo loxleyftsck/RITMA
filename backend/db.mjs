@@ -9,7 +9,7 @@ export function openDatabase(file, key = null) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version > 6) throw new Error('Unsupported LUNARA database version');
+    if (version > 7) throw new Error('Unsupported LUNARA database version');
     if (version === 0) db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, recovery TEXT NOT NULL,
@@ -110,6 +110,41 @@ export function openDatabase(file, key = null) {
         PRIMARY KEY(user_id, item_id)
       ) STRICT;
       PRAGMA user_version=6;
+    `);
+    if (version < 7) db.exec(`
+      ALTER TABLE users ADD COLUMN contraception_method TEXT NOT NULL DEFAULT 'none'
+        CHECK(contraception_method IN ('none','pill','patch','ring','injection','iud','implant','condom'));
+      ALTER TABLE users ADD COLUMN hormonal_no_bleed INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN pin_hash TEXT;
+      CREATE TABLE IF NOT EXISTS daily_habits (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        water_glasses INTEGER,
+        weight_kg REAL,
+        intimacy TEXT CHECK(intimacy IS NULL OR intimacy IN ('protected','unprotected','none')),
+        tags TEXT NOT NULL DEFAULT '[]',
+        PRIMARY KEY(user_id, date)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS medication_logs (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        time TEXT NOT NULL,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL CHECK(category IN ('contraception','supplement','pain','other')),
+        status TEXT NOT NULL CHECK(status IN ('taken','missed')),
+        PRIMARY KEY(user_id, id)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS kick_logs (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        date TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        kicks INTEGER NOT NULL CHECK(kicks >= 1 AND kicks <= 200),
+        duration_sec INTEGER NOT NULL CHECK(duration_sec >= 0 AND duration_sec <= 7200),
+        PRIMARY KEY(user_id, id)
+      ) STRICT;
+      PRAGMA user_version=7;
     `);
     db.exec('COMMIT');
   } catch (error) {

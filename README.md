@@ -38,6 +38,10 @@ Privacy & data allows account JSON export, consent withdrawal and account deleti
 
 Adds a 30-day basal body temperature (BBT) curve chart on Fertility, English and Bahasa Indonesia UI localization, Perimenopause mode, weekly pregnancy milestone checklists, active local browser reminder notifications, and preview-before-save CSV/JSON import for sleep and BBT logs.
 
+## Phase 14
+
+Adds symptom–phase correlations, cycle irregularity notices, hormonal no-bleed forecast suppression, perimenopause 30-day symptom trends, a dedicated Habits & meds tracker (hydration, weight, intimacy, custom tags, contraception & medications), a pregnancy fetal kick counter, optional 4–6 digit Quick-Lock PIN protection, and expanded Bahasa Indonesia UI localization.
+
 ## Production readiness
 
 - [Production runbook](docs/PRODUCTION_RUNBOOK.md) covers configuration, install, HTTPS smoke, monitoring and rollback.

@@ -20,6 +20,10 @@ const symptoms = [
 const tracking = ['cycle', 'wellness', 'both'];
 const goalModes = ['cycle', 'ttc', 'pregnancy', 'perimenopause'];
 const uiLanguages = ['en', 'id'];
+const contraceptionMethods = ['none', 'pill', 'patch', 'ring', 'injection', 'iud', 'implant', 'condom'];
+const intimacyValues = ['protected', 'unprotected', 'none'];
+const medCategories = ['contraception', 'supplement', 'pain', 'other'];
+const medStatuses = ['taken', 'missed'];
 const mucusTypes = ['Dry', 'Sticky', 'Creamy', 'Watery', 'Egg-white'];
 const lhLevels = ['Negative', 'High', 'Peak'];
 const flowLevels = ['Spotting', 'Light', 'Medium', 'Heavy'];
@@ -215,6 +219,10 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       symptoms: db.prepare('SELECT name,severity,date,time FROM symptom_logs WHERE user_id=? ORDER BY date DESC,time DESC,rowid DESC').all(userId),
       sleep: db.prepare('SELECT date,minutes,quality FROM sleep_logs WHERE user_id=? ORDER BY date DESC').all(userId),
       fertility: db.prepare('SELECT date,bbt,mucus,lh,flow FROM fertility_logs WHERE user_id=? ORDER BY date DESC').all(userId),
+      habits: db.prepare('SELECT date,water_glasses AS waterGlasses,weight_kg AS weightKg,intimacy,tags FROM daily_habits WHERE user_id=? ORDER BY date DESC').all(userId)
+        .map(row => ({ ...row, tags: JSON.parse(row.tags || '[]') })),
+      medications: db.prepare('SELECT id,date,time,name,category,status FROM medication_logs WHERE user_id=? ORDER BY date DESC,time DESC,rowid DESC').all(userId),
+      kicks: db.prepare('SELECT id,date,started_at AS startedAt,kicks,duration_sec AS durationSec FROM kick_logs WHERE user_id=? ORDER BY date DESC,started_at DESC,rowid DESC').all(userId),
     };
   }
 
@@ -227,6 +235,9 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         id: user.id, name: user.name, email: user.email, reduceMotion: Boolean(user.motion), tracking: user.tracking,
         goalMode: resolvedGoalMode, pregnancyStart: user.pregnancy_start ?? null,
         reminderTime: user.reminder_time ?? null, language: user.ui_language ?? 'en',
+        contraceptionMethod: user.contraception_method ?? 'none',
+        hormonalNoBleed: Boolean(user.hormonal_no_bleed),
+        hasPin: Boolean(user.pin_hash),
         consent: Boolean(user.consent_at), onboarded: Boolean(user.onboarding_complete),
         cycleLength: user.cycle_length, periodLength: user.period_length,
         partnerShare: share ? { active: true, createdAt: share.createdAt } : { active: false, createdAt: null },
@@ -235,7 +246,12 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       pregnancyChecklist: checklist,
       journal: db.prepare('SELECT note,date FROM journal_logs WHERE user_id=? ORDER BY date DESC,rowid DESC').all(user.id),
     };
-    const analysisInput = { ...records, goalMode: records.user.goalMode, pregnancyStart: records.user.pregnancyStart };
+    const analysisInput = {
+      ...records,
+      goalMode: records.user.goalMode,
+      pregnancyStart: records.user.pregnancyStart,
+      hormonalNoBleed: records.user.hormonalNoBleed,
+    };
     return { ...records, analysis:user.consent_at ? analyzeHistory(analysisInput, localDay()) : null };
   }
 
@@ -390,6 +406,12 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       const perimenopause = Number(goalModeInput === 'perimenopause');
       const storedGoalMode = goalModeInput === 'perimenopause' ? 'cycle' : goalModeInput;
       const language = body.language === undefined ? (user.ui_language ?? 'en') : fromList(body.language, uiLanguages, 'interface language');
+      const contraceptionMethod = body.contraceptionMethod === undefined
+        ? (user.contraception_method ?? 'none')
+        : fromList(body.contraceptionMethod, contraceptionMethods, 'contraception method');
+      const hormonalNoBleed = body.hormonalNoBleed === undefined
+        ? (user.hormonal_no_bleed ?? 0)
+        : Number(body.hormonalNoBleed === true);
       const pregnancyStart = body.pregnancyStart === undefined
         ? (user.pregnancy_start ?? null)
         : (body.pregnancyStart === null || body.pregnancyStart === '' ? null : date(body.pregnancyStart));
@@ -405,9 +427,9 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       if (complete) validate(body.consent === true || Boolean(user.consent_at), 'Confirm consent before finishing setup.');
       const start = complete && body.lastPeriod ? date(body.lastPeriod) : null;
       transaction(db, () => {
-        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,goal_mode=?,perimenopause_mode=?,ui_language=?,pregnancy_start=?,reminder_time=?,cycle_length=?,period_length=?,
+        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,goal_mode=?,perimenopause_mode=?,ui_language=?,contraception_method=?,hormonal_no_bleed=?,pregnancy_start=?,reminder_time=?,cycle_length=?,period_length=?,
           consent_at=coalesce(consent_at,?),onboarding_complete=max(onboarding_complete,?) WHERE id=?`)
-          .run(name, Number(body.reduceMotion === true), mode, storedGoalMode, perimenopause, language, pregnancyStart, reminderTime, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
+          .run(name, Number(body.reduceMotion === true), mode, storedGoalMode, perimenopause, language, contraceptionMethod, hormonalNoBleed, pregnancyStart, reminderTime, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
         if (complete && !user.consent_at) consent(user.id, 'granted');
         if (start && !user.onboarding_complete) {
           db.prepare("INSERT INTO cycles(user_id,start_date,end_date,source) VALUES(?,?,?,'start-only') ON CONFLICT(user_id,start_date) DO NOTHING").run(user.id, start, start);
@@ -512,6 +534,57 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         }
       });
       audit('health-import', 'success', user.id);
+    },
+    '/api/habits'(user, body) {
+      const day = date(body.date);
+      const waterGlasses = body.waterGlasses === undefined || body.waterGlasses === null || body.waterGlasses === ''
+        ? null : number(body.waterGlasses, 'Water glasses', 0, 30);
+      const weightKg = body.weightKg === undefined || body.weightKg === null || body.weightKg === '' ? null : (() => {
+        const value = Number(body.weightKg);
+        validate(Number.isFinite(value) && value >= 20 && value <= 300, 'Weight must be between 20 and 300 kg.');
+        return Math.round(value * 10) / 10;
+      })();
+      const intimacy = body.intimacy === undefined || body.intimacy === null || body.intimacy === ''
+        ? null : fromList(body.intimacy, intimacyValues, 'intimacy');
+      let tags = null;
+      if (body.tags !== undefined) {
+        validate(Array.isArray(body.tags) && body.tags.length <= 8, 'Provide up to 8 tags.');
+        const clean = [];
+        for (const rawTag of body.tags) {
+          const item = text(rawTag, 'Tag', 1, 24);
+          if (!clean.includes(item)) clean.push(item);
+        }
+        tags = clean;
+      }
+      validate(waterGlasses !== null || weightKg !== null || intimacy !== null || (tags !== null && tags.length > 0), 'Record at least one habit observation.');
+      const prior = db.prepare('SELECT tags FROM daily_habits WHERE user_id=? AND date=?').get(user.id, day);
+      const storedTags = JSON.stringify(tags !== null ? tags : JSON.parse(prior?.tags || '[]'));
+      db.prepare(`INSERT INTO daily_habits(user_id,date,water_glasses,weight_kg,intimacy,tags) VALUES(?,?,?,?,?,?)
+        ON CONFLICT(user_id,date) DO UPDATE SET
+          water_glasses=coalesce(excluded.water_glasses,water_glasses),
+          weight_kg=coalesce(excluded.weight_kg,weight_kg),
+          intimacy=coalesce(excluded.intimacy,intimacy),
+          tags=excluded.tags`)
+        .run(user.id, day, waterGlasses, weightKg, intimacy, storedTags);
+    },
+    '/api/medication'(user, body) {
+      const id = recordId(body.id);
+      const day = date(body.date);
+      validate(typeof body.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.time), 'Choose a valid time.');
+      const name = text(body.name, 'Medication or supplement', 1, 60);
+      const category = fromList(body.category, medCategories, 'category');
+      const status = fromList(body.status, medStatuses, 'status');
+      db.prepare('INSERT INTO medication_logs VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,id) DO NOTHING')
+        .run(user.id, id, day, body.time, name, category, status);
+    },
+    '/api/kicks'(user, body) {
+      const id = recordId(body.id);
+      const day = date(body.date);
+      validate(typeof body.startedAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.startedAt), 'Choose a valid start time.');
+      const kicks = number(body.kicks, 'Kick count', 1, 200);
+      const durationSec = number(body.durationSec, 'Duration in seconds', 0, 7200);
+      db.prepare('INSERT INTO kick_logs VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,id) DO NOTHING')
+        .run(user.id, id, day, body.startedAt, kicks, durationSec);
     },
   };
 
@@ -632,6 +705,32 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         await verifyPrivilegedAction(response, user, token, body);
         if (path === '/api/privacy/export') exportAccount(response, user);
         else deleteAccount(response, user);
+        return;
+      }
+      if (path === '/api/security/pin') {
+        const pinAction = fromList(body.action, ['set', 'clear'], 'PIN action');
+        if (pinAction === 'set') validate(typeof body.pin === 'string' && /^\d{4,6}$/.test(body.pin), 'PIN must be 4 to 6 digits.');
+        await verifyPrivilegedAction(response, user, token, body);
+        const hash = pinAction === 'set' ? await hashPassword(body.pin) : null;
+        db.prepare('UPDATE users SET pin_hash=? WHERE id=?').run(hash, user.id);
+        audit('pin-' + pinAction, 'success', user.id);
+        reply(response, 200, snapshot(byEmail.get(user.email)));
+        return;
+      }
+      if (path === '/api/security/pin/verify') {
+        limit(response, 'pin:' + user.id, 6, 5 * 60_000);
+        validate(typeof body.pin === 'string' && /^\d{4,6}$/.test(body.pin), 'Enter a 4 to 6 digit PIN.');
+        if (!user.pin_hash) {
+          reply(response, 200, { unlocked: true });
+          return;
+        }
+        const valid = await withPasswordWork(() => matchesPassword(body.pin, user.pin_hash));
+        if (!valid) {
+          audit('pin-verify', 'denied', user.id);
+          throw new ClientError(403, 'Incorrect PIN.');
+        }
+        audit('pin-verify', 'success', user.id);
+        reply(response, 200, { unlocked: true });
         return;
       }
       if (path === '/api/report/export') {

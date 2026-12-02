@@ -21,10 +21,23 @@ function savedLanguage() {
   try { return localStorage.getItem('lunara-language') === 'id' ? 'id' : 'en'; } catch { return 'en'; }
 }
 
+function savedLocked() {
+  try { return sessionStorage.getItem('lunara-locked') === '1'; } catch { return false; }
+}
+
+function setLockedStorage(locked) {
+  try {
+    if (locked) sessionStorage.setItem('lunara-locked', '1');
+    else sessionStorage.removeItem('lunara-locked');
+  } catch {}
+}
+
 function initialState() {
   const now = new Date();
   return {
-    step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], fertility: [], pregnancyChecklist: [], analysis: null, selectedDate: '',
+    step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], fertility: [],
+    habits: [], medications: [], kicks: [], pregnancyChecklist: [], analysis: null, selectedDate: '',
+    kickSession: { kicks: 0, startedAt: null, startedMs: null }, locked: savedLocked(),
     month: { year: now.getFullYear(), month: now.getMonth() }, care: { status:'idle', language:'en' },
     report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
     language: savedLanguage(), notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, importPreview: null,
@@ -33,7 +46,7 @@ function initialState() {
 
 function notify(message) {
   clearTimeout(toastTimer);
-  toast.textContent = message;
+  toast.textContent = t(message, languageOf(state));
   reveal(toast, { y:6, duration:170 });
   toastTimer = setTimeout(() => { toast.textContent = ''; }, 3500);
 }
@@ -98,6 +111,20 @@ function render(focusPage = false) {
     location.replace(state.account.onboarded ? '#/home' : '#/onboarding');
     return;
   }
+  if (state.account?.hasPin && state.locked && !partnerToken) {
+    app.innerHTML = `<main id="main" class="workspace pin-lock" tabindex="-1"><section class="surface prose pin-card">
+      <h1 id="page-title" tabindex="-1">${escapeHtml(t('Unlock LUNARA', lang))}</h1>
+      <p>Enter your 4 to 6 digit quick-lock PIN to view your records.</p>
+      <form data-form="pinUnlock" class="form-stack">
+        ${field('PIN', 'pin', 'password', 'inputmode="numeric" pattern="\\d{4,6}" minlength="4" maxlength="6" autocomplete="off" required')}
+        <button class="action primary" type="submit">${escapeHtml(t('Unlock', lang))}</button>
+      </form>
+      <div class="actions">${button('logout', t('Sign out', lang), { style: 'text' })}</div>
+    </section></main>`;
+    document.title = `${t('Unlock LUNARA', lang)} | LUNARA`;
+    if (focusPage) document.querySelector('#page-title')?.focus({ preventScroll: true });
+    return;
+  }
   const content = renderScreen(route, image, state);
   const prompt = route.name === 'companion' && careDraft(route.query.get('prompt'));
   const active = relatives[route.name] ?? route.name;
@@ -105,12 +132,13 @@ function render(focusPage = false) {
   if (entryRoutes.has(route.name) || standalonePrivacy) {
     app.innerHTML = `<main id="main" ${standalonePrivacy ? 'class="workspace"' : ''} tabindex="-1">${content}</main>`;
   } else {
+    const lockBtn = state.account?.hasPin ? `<button type="button" class="icon-button" data-action="lock-app" aria-label="${escapeHtml(t('Lock app', lang))}">${icon('shield')}</button>` : '';
     app.innerHTML = `<div class="app-layout"><aside class="rail">
       <a href="#/home" class="rail-logo">${image('brand/logo-primary', { eager: true })}</a>
       <nav class="desktop-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav>
       <nav class="desktop-nav supporting" aria-label="Library and records">${navigation([['wellness','Wellness library','book'],['report','Health report','note']], route.name, lang)}</nav>
     </aside><div class="shell">
-      <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions"><button type="button" class="icon-button" data-action="toggle-language" aria-label="Switch language">${lang.toUpperCase()}</button><a href="#/wellness" class="icon-button" aria-label="${escapeHtml(t('Wellness library', lang))}">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="${escapeHtml(t('Settings', lang))}">${icon('settings')}</a></div></header>
+      <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions">${lockBtn}<button type="button" class="icon-button" data-action="toggle-language" aria-label="Switch language">${lang.toUpperCase()}</button><a href="#/wellness" class="icon-button" aria-label="${escapeHtml(t('Wellness library', lang))}">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="${escapeHtml(t('Settings', lang))}">${icon('settings')}</a></div></header>
       <main id="main" class="workspace" data-screen="${route.name}" tabindex="-1">${content}</main>
       <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav></div></div>`;
   }
@@ -172,9 +200,13 @@ function periodModal(start, selectedDate = state.selectedDate) {
     <div class="actions"><button class="action primary" type="submit">Save period</button>${record ? button('remove-period', 'Remove period', { style: 'secondary' }) : ''}</div></form>`);
 }
 
-function symptomModal(selectedDate) {
+function localTime() {
   const now = new Date();
-  const time = [now.getHours(), now.getMinutes()].map(value => String(value).padStart(2, '0')).join(':');
+  return [now.getHours(), now.getMinutes()].map(value => String(value).padStart(2, '0')).join(':');
+}
+
+function symptomModal(selectedDate) {
+  const time = localTime();
   const quick = routeFromHash(location.hash).name === 'home';
   modal('Log a symptom', symptomForm({ today:dateKey(now), time, quick, selectedDate }), 'editorial/today-symptoms');
   dialog.dataset.weekEntry = String(Boolean(selectedDate));
@@ -256,7 +288,14 @@ function applySnapshot(payload) {
   state.language = payload.user.language ?? state.language;
   for (const key of ['cycles','moods','journal','symptoms','sleep']) state[key] = payload[key];
   state.fertility = payload.fertility ?? [];
+  state.habits = payload.habits ?? [];
+  state.medications = payload.medications ?? [];
+  state.kicks = payload.kicks ?? [];
   state.pregnancyChecklist = payload.pregnancyChecklist ?? [];
+  if (!payload.user.hasPin) {
+    state.locked = false;
+    setLockedStorage(false);
+  }
   state.analysis = payload.analysis;
   state.mood = state.moods.find(entry => entry.date === dateKey(new Date()))?.mood ?? '';
 }
@@ -393,6 +432,52 @@ const actions = {
   'cancel-import': () => {
     state.importPreview = null;
     render();
+  },
+  'lock-app': () => {
+    if (!state.account?.hasPin) return;
+    state.locked = true;
+    setLockedStorage(true);
+    render(true);
+  },
+  'pin-dialog': () => {
+    const hasPin = Boolean(state.account?.hasPin);
+    modal(t(hasPin ? 'Change or remove PIN' : 'Set PIN', languageOf(state)), `<form data-form="pinManage" class="form-stack">
+      <p>Confirm your account password to ${hasPin ? 'update or remove' : 'set'} your 4 to 6 digit quick-lock PIN.</p>
+      ${field('Current password', 'password', 'password', 'autocomplete="current-password" minlength="10" maxlength="128" required')}
+      ${field('New PIN (4 to 6 digits)', 'pin', 'password', 'inputmode="numeric" pattern="\\d{4,6}" minlength="4" maxlength="6" autocomplete="off"')}
+      <div class="actions">
+        <button class="action primary" type="submit" name="intent" value="set">${t('Set PIN', languageOf(state))}</button>
+        ${hasPin ? `<button class="action secondary" type="submit" name="intent" value="clear">Remove PIN</button>` : ''}
+      </div>
+    </form>`);
+  },
+  'kick-tap': () => {
+    const s = state.kickSession;
+    if (!s.startedMs) {
+      s.startedMs = Date.now();
+      s.startedAt = localTime();
+    }
+    s.kicks++;
+    render();
+  },
+  'kick-reset': () => {
+    state.kickSession = { kicks: 0, startedAt: null, startedMs: null };
+    render();
+  },
+  'kick-save': async () => {
+    const s = state.kickSession;
+    if (!s.kicks) return;
+    const durationSec = Math.min(7200, Math.max(0, Math.round((Date.now() - (s.startedMs ?? Date.now())) / 1000)));
+    await api('kicks', {
+      id: crypto.randomUUID(),
+      date: dateKey(new Date()),
+      startedAt: s.startedAt ?? localTime(),
+      kicks: s.kicks,
+      durationSec,
+    });
+    state.kickSession = { kicks: 0, startedAt: null, startedMs: null };
+    render();
+    notify('Kick session saved.');
   },
   'privacy-consent-dialog': () => privacyModal('consent'),
   'privacy-export-dialog': () => privacyModal('export'),
@@ -593,10 +678,21 @@ document.addEventListener('click', event => {
     selectInsight(insight);
     return;
   }
+  const tagChip = event.target.closest('button[data-add-tag]');
+  if (tagChip) {
+    const input = document.querySelector('[data-form="habits"] [name="tags"]');
+    if (input) {
+      const existing = input.value.split(',').map(v => v.trim()).filter(Boolean);
+      const next = tagChip.dataset.addTag;
+      if (!existing.includes(next)) existing.push(next);
+      input.value = existing.join(', ');
+    }
+    return;
+  }
   const control = event.target.closest('button[data-action],button[data-mood],button[data-date],button[data-care-prompt],button[data-period-start]');
   if (!control) return;
   const { action, mood, date, carePrompt, periodStart } = control.dataset;
-  if (action && ['remove-period', 'logout', 'clear-care'].includes(action)) write(actions[action], control);
+  if (action && ['remove-period', 'logout', 'clear-care', 'kick-save', 'confirm-import', 'toggle-language'].includes(action)) write(actions[action], control);
   else if (action && !(pendingWrite && action === 'close-dialog')) actions[action]?.(control);
   if (periodStart) periodModal(periodStart);
   if (mood && moods.includes(mood)) {
@@ -656,6 +752,8 @@ function preferences(data) {
     name: data.get('name') ?? state.name, tracking: data.get('tracking'),
     goalMode: data.get('goalMode') ?? state.account?.goalMode ?? 'cycle',
     language: data.get('language') ?? state.account?.language ?? state.language ?? 'en',
+    contraceptionMethod: data.get('contraceptionMethod') ?? state.account?.contraceptionMethod ?? 'none',
+    hormonalNoBleed: data.has('hormonalNoBleed'),
     pregnancyStart: data.get('pregnancyStart') || null,
     reminderTime: data.get('reminderTime') || null,
     cycleLength: optionalNumber(data.get('cycleLength')), periodLength: optionalNumber(data.get('periodLength')),
@@ -851,6 +949,41 @@ const submit = {
     }
     state.importPreview = parseHealthImport(text, dateKey(new Date()));
     render();
+  },
+  async habits(data) {
+    const rawTags = String(data.get('tags') ?? '').split(',').map(v => v.trim()).filter(Boolean);
+    await api('habits', {
+      date: data.get('date'),
+      waterGlasses: optionalNumber(data.get('waterGlasses')),
+      weightKg: data.get('weightKg') ? Number(data.get('weightKg')) : null,
+      intimacy: data.get('intimacy') || null,
+      tags: rawTags,
+    });
+    render();
+    notify('Habits saved.');
+  },
+  async medication(data, form) {
+    await api('medication', { ...Object.fromEntries(data), id: submissionId(form) });
+    entryIds.delete(form);
+    form.reset();
+    render();
+    notify('Medication saved.');
+  },
+  async pinManage(data) {
+    const intent = data.get('intent') === 'clear' ? 'clear' : 'set';
+    const pin = String(data.get('pin') ?? '');
+    if (intent === 'set' && !/^\d{4,6}$/.test(pin)) throw new Error('PIN must be 4 to 6 digits.');
+    await api('security/pin', { action: intent, password: data.get('password'), pin: intent === 'set' ? pin : undefined });
+    dialog.close();
+    render();
+    notify(intent === 'clear' ? 'PIN removed.' : 'PIN updated.');
+  },
+  async pinUnlock(data) {
+    await api('security/pin/verify', { pin: data.get('pin') });
+    state.locked = false;
+    setLockedStorage(false);
+    render(true);
+    notify('App unlocked.');
   },
 };
 

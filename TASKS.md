@@ -89,3 +89,13 @@ Product references [Flo cycle history](https://help.flo.health/hc/en-us/articles
 - [x] Wire up **active local reminder notifications** using `users.reminder_time`, Notification API permission opt-in in Settings, and scheduled reminder checks while the app/PWA is active.
 - [x] Add **Wearable / Health CSV & JSON import** (opt-in, consent-gated, preview-before-save) for sleep duration and BBT entries on `#/settings` or `#/privacy`.
 - [x] Add unit, integration, and screen tests for Phase 13 features, run `npm test`, verify in browser QA with synthetic accounts on a separate `LUNARA_DB` and `PORT`, and record results in `docs/QA_REPORT.md`.
+
+## Phase 14 (Competitor parity: correlations, contraception, habits & quick-lock)
+
+- [x] Add SQLite migration v7 (`contraception_method`, `hormonal_no_bleed`, `pin_hash`, `daily_habits`, `medication_logs`, `kick_logs`) in `backend/db.mjs` and update migration/encryption tests.
+- [x] Add symptom–phase correlations, cycle irregularity flags, hormonal suppression mode, perimenopause 30-day trend, and habits summary in `backend/cycle-intelligence.mjs`.
+- [x] Add consent-gated APIs (`/api/habits`, `/api/medication`, `/api/kicks`) and password-protected PIN Quick-Lock APIs (`/api/security/pin`, `/api/security/pin/verify`) in `backend/api.mjs`, plus report sections in `src/report-data.js`.
+- [x] Add `#/habits` screen (hydration, weight, intimacy, custom tags, contraception & medication log), Home shortcut, and Settings contraception/hormonal controls.
+- [x] Add interactive fetal kick counter on `#/pregnancy`, Insights correlation/flag/perimenopause/habits cards, and PIN Quick-Lock overlay in `src/screens.js`, `src/app.js`, and `src/styles.css`.
+- [x] Complete Bahasa Indonesia (`id`) localization across Mood, Symptoms, Sleep, Report, Wellness, Privacy, Habits, Pregnancy, and toasts in `src/i18n.js`, `src/screens.js`, and `src/app.js`.
+- [x] Add Phase 14 unit/integration/screen tests, run `npm test`, verify in isolated browser QA (`PORT=4199`, temp `LUNARA_DB`), record in `docs/QA_REPORT.md`, and push to `origin/main`.
