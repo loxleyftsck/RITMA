@@ -268,14 +268,14 @@
     "width": 768,
     "height": 768,
     "format": "webp",
-    "alt": "Folded deep rose petals on ivory paper",
+    "alt": "A smiling cream mood companion resting warmly in a knit rose blanket hugging a tiny hot-water bottle",
     "usage": "Menstrual phase",
     "focalPoint": [
       0.5,
-      0.5
+      0.52
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "cycle/follicular",
@@ -283,14 +283,14 @@
     "width": 768,
     "height": 768,
     "format": "webp",
-    "alt": "A small unopened bud with pale lilac leaves",
+    "alt": "A cheerful glowing mood companion waving beside a dewy lilac and pink sprout bud",
     "usage": "Follicular phase",
     "focalPoint": [
       0.5,
       0.5
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "cycle/ovulatory",
@@ -298,14 +298,14 @@
     "width": 768,
     "height": 768,
     "format": "webp",
-    "alt": "An open blush flower with light passing through its petals",
+    "alt": "A beaming mood companion sitting inside an open radiant blush peony bloom with tiny pink hearts",
     "usage": "Ovulatory phase",
     "focalPoint": [
       0.5,
-      0.5
+      0.52
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "cycle/luteal",
@@ -313,14 +313,14 @@
     "width": 768,
     "height": 768,
     "format": "webp",
-    "alt": "A curled mauve leaf holding a small seed pod",
+    "alt": "A peaceful sleepy mood companion hugging a pastel lavender crescent moon pillow",
     "usage": "Luteal phase",
     "focalPoint": [
       0.5,
       0.5
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "wellness/sleep-recovery",

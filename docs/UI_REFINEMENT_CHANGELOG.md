@@ -22,3 +22,8 @@
 - Redesigned mobile `#/welcome` (`<= 670px`) to feature the bright animated character in the upper hero card rising into a rounded ivory sheet with plum `brand/logo-primary.svg`, high-contrast dark ink typography, and centered compact `EN`/`ID` pills.
 - Added hormone-to-mood cue pills (`.phase-mood-cue`) on all 4 Onboarding cycle steps connecting hormone shifts clearly to mood and energy feelings.
 - Refined `fadeUp()` and `fadeThrough()` in `src/motion.js` so animated entrances never start at hidden `opacity: 0`.
+
+## Onboarding Cycle Wheel 3D Upgrade & Arrow Order Fix
+- Replaced `cycle/menstrual.webp`, `cycle/follicular.webp`, `cycle/ovulatory.webp`, and `cycle/luteal.webp` with cohesive 3D clay-pastel companion scenes and updated `public/assets/catalog.json`, `docs/ASSET_MANIFEST.md`, and `docs/ASSET_QA_REPORT.md`.
+- Upgraded `.wheel-center` and `.wheel-phase-tag` in `src/styles.css` to a full-bleed circular medallion with a frosted bottom pill badge (removing square cutouts and mobile reverse-order overrides).
+- Fixed directional icon ordering in `link()` and `button()` in `src/components.js` (`<- Back`, `Continue ->`).

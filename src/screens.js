@@ -255,8 +255,7 @@ function onboarding(image, state) {
           <circle cx="180" cy="180" r="118" fill="none" stroke="#f7b9d4" stroke-width="1" stroke-dasharray="4 6" opacity="0.8" />
           ${quadrantPaths.map((d, index) => `<path d="${d}" class="wheel-arc${index === step ? ' is-active' : ''}" data-phase-arc="${index}" />`).join('')}
           <g class="wheel-orbit-rotator" style="transform: rotate(${step * 90}deg); transform-origin: 180px 180px;">
-            <path d="M 136 39 A 148 148 0 0 1 224 39" fill="none" stroke="#98345e" stroke-width="5" stroke-linecap="round" />
-            <circle cx="180" cy="32" r="7" fill="#98345e" stroke="#fff" stroke-width="2.5" />
+            <path d="M 136 39 A 148 148 0 0 1 224 39" fill="none" stroke="#98345e" stroke-width="4.5" stroke-linecap="round" opacity=".55" />
           </g>
         </svg>
         <div class="wheel-center" data-onboarding-medallion>

@@ -259,32 +259,41 @@ img { display: block; max-width: 100%; }
 .wheel-center {
   position: relative;
   z-index: 1;
-  width: 50%;
+  width: 52%;
   aspect-ratio: 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  place-content: center;
-  padding: .85rem;
-  border: 1px solid var(--line);
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid #fff;
   background: radial-gradient(circle at 35% 30%, #fff, #ffe9f3);
-  box-shadow: 0 14px 32px #98345e16;
+  box-shadow: 0 14px 32px #98345e1c, 0 0 0 1px var(--line);
   text-align: center;
 }
 .wheel-center img {
-  width: 72%;
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
-  mix-blend-mode: multiply;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 .wheel-phase-tag {
-  margin-top: .2rem;
-  font-size: .72rem;
+  position: absolute;
+  bottom: .55rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .18rem .65rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fffbfdeb;
+  backdrop-filter: blur(6px);
+  font-size: .68rem;
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
   color: var(--pressed);
+  white-space: nowrap;
+  box-shadow: 0 4px 10px #381a3112;
 }
 .wheel-node {
   position: absolute;
@@ -993,7 +1002,7 @@ dialog > p { margin-bottom: .75rem; }
   .onboarding-intro h1 { font-family: var(--sans); font-weight: 700; }
   .onboarding-intro .step-dots { margin-top: auto; padding-top: .75rem; margin-bottom: .75rem; }
   .onboarding-intro .entry-copy > .action:first-child, .onboarding-intro .entry-copy > .action:last-child { position: absolute; top: env(safe-area-inset-top); margin: 0; }
-  .onboarding-intro .entry-copy > .action:first-child { left: 1.15rem; flex-direction: row-reverse; }
+  .onboarding-intro .entry-copy > .action:first-child { left: 1.15rem; }
   .onboarding-intro .entry-copy > .action:last-child { right: 1.15rem; }
   .onboarding-intro .step-label { margin-top: 0; font-size: .8rem; color: var(--mauve); }
   .onboarding-intro .actions > .primary { flex: 1; min-height: 46px; }
@@ -1033,7 +1042,7 @@ dialog > p { margin-bottom: .75rem; }
 
 @media (max-width: 400px) {
   .cycle-wheel-stage { width: min(100%, 18.2rem); padding: 1.85rem; }
-  .wheel-center { width: 47%; padding: .55rem; }
-  .wheel-phase-tag { font-size: .64rem; }
+  .wheel-center { width: 48%; padding: 0; }
+  .wheel-phase-tag { bottom: .4rem; padding: .14rem .48rem; font-size: .62rem; }
   .wheel-node { padding: .2rem .48rem; font-size: .68rem; }
 }

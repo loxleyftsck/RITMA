@@ -55,11 +55,15 @@ export function createImage(catalog) {
 }
 
 export function link(href, label, { style = 'text', glyph = '' } = {}) {
-  return `<a class="action ${style}" href="#/${href}">${label}${glyph ? icon(glyph) : ''}</a>`;
+  const leading = glyph === 'left' || glyph === 'chevronBack';
+  const mark = glyph ? icon(glyph) : '';
+  return `<a class="action ${style}" href="#/${href}">${leading ? `${mark}${label}` : `${label}${mark}`}</a>`;
 }
 
 export function button(action, label, { style = 'primary', glyph = '' } = {}) {
-  return `<button class="action ${style}" type="button" data-action="${action}">${glyph ? icon(glyph) : ''}${label}</button>`;
+  const trailing = glyph === 'right' || glyph === 'chevron';
+  const mark = glyph ? icon(glyph) : '';
+  return `<button class="action ${style}" type="button" data-action="${action}">${trailing ? `${label}${mark}` : `${mark}${label}`}</button>`;
 }
 
 export function heading(title, summary = '', action = '') {

@@ -21,3 +21,10 @@ Audited `public/assets/catalog.json` (49 entries total) and replaced all realist
    - Visual inspection: Steaming pastel ceramic teacup, stitched lavender pillow, rose sprig, and sleeping cream companion in sunlit window light; replaces earlier hand photo.
 6. **Ambient Petals & Success Emblem**:
    - `editorial/ambient-petals.webp` (`900 × 900`, `12,954 B`) and `editorial/log-success.svg` (`128 × 128`, `485 B`) remain integrated and verified.
+
+7. **4 Cycle Phase Wheel Companions (`cycle/*.webp`, `768 × 768`)**:
+   - `cycle/menstrual.webp` (`18,486 B`): Cozy knit-blanket companion hugging warm bottle (`Rest & gentle care`).
+   - `cycle/follicular.webp` (`10,106 B`): Cheerful waving companion beside dewy lilac-rose bud (`Fresh energy & clarity`).
+   - `cycle/ovulatory.webp` (`20,290 B`): Radiant companion in open peony bloom with hearts (`Social & expressive mood`).
+   - `cycle/luteal.webp` (`8,996 B`): Calm companion hugging lavender crescent moon (`Cozy wind-down & self-kindness`).
+   - Rendered full-bleed inside circular `.wheel-center` medallion with floating frosted `.wheel-phase-tag` pill so no square borders appear.
