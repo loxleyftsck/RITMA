@@ -978,31 +978,74 @@ const insightFilters = {
 
 export function careDraft(prompt) {
   if (prompt === 'phase') return cycleQuestion;
+  if (prompt === 'visit') return 'How can I prepare for a doctor visit?';
   const topic = prompt?.startsWith('insights-') ? prompt.slice(9) : '';
   return Object.hasOwn(insightFilters, topic) ? insightFilters[topic].draft : '';
 }
 
-function insightTimeline(image, cycle, selectedInterval) {
+const phaseOrder = ['menstrual', 'follicular', 'fertile', 'luteal'];
+const phaseMeta = {
+  menstrual: { label: 'Menstrual', asset: 'cycle/menstrual' },
+  follicular: { label: 'Follicular', asset: 'cycle/follicular' },
+  fertile: { label: 'Ovulatory', asset: 'cycle/ovulatory' },
+  luteal: { label: 'Luteal', asset: 'cycle/luteal' },
+};
+
+function insightRhythmSvg(recent, selected) {
+  if (recent.length < 2) return '';
+  const days = recent.map(e => e.days);
+  const minD = Math.min(19, ...days) - 2;
+  const maxD = Math.max(37, ...days) + 2;
+  const span = Math.max(8, maxD - minD);
+  const W = 280;
+  const H = 84;
+  const xAt = i => Math.round((22 + (i / (recent.length - 1)) * (W - 44)) * 10) / 10;
+  const yAt = d => Math.round((12 + ((maxD - d) / span) * (H - 24)) * 10) / 10;
+  const bandTop = yAt(35);
+  const bandHeight = Math.max(4, Math.round((yAt(21) - bandTop) * 10) / 10);
+  const points = recent.map((entry, i) => `${xAt(i)},${yAt(entry.days)}`).join(' ');
+  const dots = recent.map((entry, i) => {
+    const cx = xAt(i);
+    const cy = yAt(entry.days);
+    const active = entry === selected;
+    return `<circle class="rhythm-dot${active ? ' is-active' : ''}" cx="${cx}" cy="${cy}" r="${active ? 4.4 : 3.1}" />`;
+  }).join('');
+  return `<div class="insight-rhythm-chart" aria-hidden="true">
+    <svg class="insight-rhythm-svg" viewBox="0 0 ${W} ${H}">
+      <rect class="rhythm-band" x="10" y="${bandTop}" width="${W - 20}" height="${bandHeight}" rx="6" />
+      <text class="rhythm-band-label" x="14" y="${Math.max(10, bandTop + 9)}">21–35d</text>
+      <polyline class="rhythm-line" points="${points}" />
+      ${dots}
+    </svg>
+  </div>`;
+}
+
+function insightTimeline(image, cycle, selectedInterval, lang = 'en') {
   const recent = cycle.intervals.slice(-7);
   const selected = recent.find(entry => entry.to === selectedInterval) ?? recent.at(-1);
   const recentDays = recent.map(entry => entry.days);
-  const low = Math.min(...recentDays);
-  const high = Math.max(...recentDays);
+  const low = recentDays.length ? Math.min(...recentDays) : 0;
+  const high = recentDays.length ? Math.max(...recentDays) : 0;
   const range = low === high ? String(low) : `${low}–${high}`;
   const duration = cycle.medianPeriodDays == null ? 'Unavailable' : `${formatMetric(cycle.medianPeriodDays)} days`;
+  const consistency = cycle.consistency;
+  const consistencyBadge = consistency
+    ? `<span class="insight-rhythm-badge" data-status="${escapeHtml(consistency.status)}">${escapeHtml(t(consistency.label, lang))}${consistency.spread != null ? ` · ±${consistency.spread}d` : ''}</span>`
+    : '';
   return `<section class="insight-card insight-cycle" aria-labelledby="insight-cycle-title">
     <div class="insight-cycle-summary">
       ${image('editorial/insights-crescent', { className:'insight-cycle-art', decorative:true, eager:true })}
-      <div class="insight-cycle-median"><h2 id="insight-cycle-title">Cycle history</h2>
+      <div class="insight-cycle-median"><h2 id="insight-cycle-title">${t('Cycle history', lang)}</h2>
         <p class="insight-figure">${cycle.medianDays == null ? '—' : `${formatMetric(cycle.medianDays)} <small>days</small>`}</p>
         <p>Median interval between period starts</p>
         ${selected ? `<p class="insight-cycle-range">${range} days across ${quantity(recent.length, 'recent interval')}</p>` : ''}
+        ${consistencyBadge}
       </div>
       <div class="insight-cycle-length"><strong>${duration}</strong><p>Median recorded period length</p></div>
     </div>
     <div class="insight-cycle-history">
-      <h3 class="insight-section-title"><span class="insight-heading-icon">${icon('cycle-orbit')}</span>Cycle timeline</h3>
-      ${selected ? `<ol class="insight-timeline" aria-label="Recent intervals between period starts">
+      <div class="section-top"><h3 class="insight-section-title"><span class="insight-heading-icon">${icon('cycle-orbit')}</span>${t('Cycle timeline', lang)}</h3>${recent.length >= 2 ? `<span class="insight-ref-pill">${t('21–35d ref', lang)}</span>` : ''}</div>
+      ${selected ? `${insightRhythmSvg(recent, selected)}<ol class="insight-timeline" aria-label="Recent intervals between period starts">
         ${recent.map(entry => `<li><button type="button" data-insight="interval" data-value="${entry.to}" aria-pressed="${entry === selected}" aria-label="${formatDate(entry.to, shortDate)}, ${quantity(entry.days, 'day')}">
           <strong>${entry.days}</strong><span class="insight-point" aria-hidden="true"></span><time datetime="${entry.to}">${formatDate(entry.to, shortDate)}</time>
         </button></li>`).join('')}
@@ -1108,9 +1151,130 @@ function insightWellness(image, state) {
   </section>`;
 }
 
+function renderBodyStories(image, stories = [], lang = 'en') {
+  if (!stories.length) return '';
+  const cards = stories.map(story => {
+    const asset = phaseMeta[story.phase]?.asset ?? 'onboarding/self-care';
+    return `<article class="surface insight-story-card" data-story-kind="${escapeHtml(story.kind)}">
+      <div class="story-head">
+        <span class="story-avatar">${image(asset, { decorative: true, eager: true })}</span>
+        <span class="story-metric-pill">${escapeHtml(story.metric)}</span>
+      </div>
+      <h3>${escapeHtml(story.headline)}</h3>
+      <p>${escapeHtml(story.detail)}</p>
+      ${link(`companion?prompt=${story.prompt}`, t('Ask Lumi', lang), { glyph: 'spark' })}
+    </article>`;
+  }).join('');
+  return `<section class="insight-stories-section" aria-labelledby="insight-stories-title">
+    <div class="section-top">
+      <h2 id="insight-stories-title">${t('Your body stories', lang)}</h2>
+      <span class="privacy-pill">${icon('shield')}<span>${t('Encrypted locally', lang)}</span></span>
+    </div>
+    <div class="insight-stories">${cards}</div>
+  </section>`;
+}
+
+function renderSymptomDetective(image, detective = [], selectedId = '', lang = 'en') {
+  if (!detective.length) return '';
+  const active = detective.find(item => item.id === selectedId) ?? detective[0];
+  const maxCount = Math.max(1, ...phaseOrder.map(p => active.byPhase?.[p] ?? 0));
+  const pills = detective.map(item => {
+    const isMood = item.kind === 'mood' && moods.includes(item.name);
+    const glyph = isMood ? image('mood/' + item.name.toLowerCase(), { className: 'detective-mood-icon', decorative: true }) : icon('symptom-drop');
+    const label = item.kind === 'mood' ? t(item.name, lang) : item.name;
+    return `<button type="button" class="detective-pill" data-insight="detective" data-value="${escapeHtml(item.id)}" aria-pressed="${item === active}">${glyph}<span>${escapeHtml(label)}</span><span class="detective-count">${item.total}</span></button>`;
+  }).join('');
+  const bars = phaseOrder.map(phase => {
+    const count = active.byPhase?.[phase] ?? 0;
+    const pct = count ? Math.max(10, Math.round((count / maxCount) * 100)) : 0;
+    return `<div class="detective-bar-row" data-phase="${phase}">
+      <span class="detective-phase-name">${t(phaseMeta[phase].label, lang)}</span>
+      <div class="detective-bar-track" aria-hidden="true"><span class="detective-bar-fill" style="width:${pct}%"></span></div>
+      <span class="detective-bar-val">${count}</span>
+    </div>`;
+  }).join('');
+  const activeTitle = active.kind === 'mood' ? t(active.name, lang) : active.name;
+  return `<section class="insight-card detective-card" aria-labelledby="detective-title">
+    <div class="section-top">
+      <div><h2 id="detective-title">${t('Symptom & mood detective', lang)}</h2><p class="insight-muted">Select any mood or symptom to see where it concentrates across your phases.</p></div>
+    </div>
+    <div class="detective-pills" role="group" aria-label="${t('Symptom & mood detective', lang)}">${pills}</div>
+    <div class="detective-detail" data-insight-detail="detective">
+      <div class="detective-detail-head">
+        <h3>${escapeHtml(activeTitle)}</h3>
+        <span class="detective-peak-badge">${t('Most frequent in', lang)} ${t(phaseMeta[active.peakPhase].label, lang)}</span>
+      </div>
+      <div class="detective-bars">${bars}</div>
+    </div>
+  </section>`;
+}
+
+function renderPhaseMap(image, corr, lang = 'en') {
+  if (!corr) return '';
+  const activePhases = phaseOrder.filter(p => (corr.symptomsByPhase?.[p]?.length ?? 0) > 0 || corr.averagesByPhase?.[p]);
+  if (!activePhases.length) return '';
+  const cards = activePhases.map(p => {
+    const meta = phaseMeta[p];
+    const avg = corr.averagesByPhase?.[p];
+    const syms = corr.symptomsByPhase?.[p] ?? [];
+    const moodName = avg?.dominantMood && moods.includes(avg.dominantMood) ? avg.dominantMood : null;
+    const moodChip = moodName
+      ? `<span class="phase-mood-pill">${image('mood/' + moodName.toLowerCase(), { className: 'phase-mood-art', decorative: true })}<span>${escapeHtml(t(moodName, lang))}</span></span>`
+      : '';
+    const meters = [
+      avg?.energy != null ? `<div class="phase-meter"><span>${t('Energy', lang)}</span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-energy" style="width:${Math.round((avg.energy / 5) * 100)}%"></span></div><strong>${avg.energy}/5</strong></div>` : '',
+      avg?.stress != null ? `<div class="phase-meter"><span>${t('Stress', lang)}</span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-stress" style="width:${Math.round((avg.stress / 5) * 100)}%"></span></div><strong>${avg.stress}/5</strong></div>` : '',
+      avg?.sleepHours != null ? `<div class="phase-meter"><span>${t('Sleep', lang)}</span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-sleep" style="width:${Math.min(100, Math.round((avg.sleepHours / 9) * 100))}%"></span></div><strong>${avg.sleepHours} h</strong></div>` : '',
+    ].filter(Boolean).join('');
+    const chips = syms.length
+      ? `<div class="phase-sym-chips">${syms.map(s => `<span class="inspector-chip">${escapeHtml(s.name)} (${s.count})</span>`).join('')}</div>`
+      : '';
+    return `<article class="phase-corr-card" data-phase="${p}">
+      <div class="phase-corr-head">
+        <span class="phase-corr-art">${image(meta.asset, { decorative: true })}</span>
+        <div>
+          <h3>${t(meta.label, lang)}</h3>
+          ${avg?.days ? `<span class="phase-corr-days">${quantity(avg.days, t('day', lang), t('days', lang))}</span>` : ''}
+        </div>
+        ${moodChip}
+      </div>
+      ${meters ? `<div class="phase-meters">${meters}</div>` : ''}
+      ${chips}
+    </article>`;
+  }).join('');
+  return `<section class="surface prose phase-corr-section" aria-labelledby="phase-corr-title">
+    <h2 id="phase-corr-title">${t('Phase patterns & correlations', lang)}</h2>
+    <div class="phase-corr-grid">${cards}</div>
+    <p class="analysis-note">${t('Correlations group saved logs by days since each logged period start.', lang)}</p>
+  </section>`;
+}
+
 export function renderInsightsContent(image, state) {
-  return `<div class="insight-layout">${insightTimeline(image,state.analysis.cycle,state.insights?.interval)}${insightWellness(image,state)}</div>
-    <div class="insight-report">${link('report','Open health report',{ style:'secondary', glyph:'note' })}</div>`;
+  const lang = languageOf(state);
+  const { analysis } = state;
+  const topSymptom = analysis.wellness?.symptomCounts?.[0];
+  const prepSummary = [
+    analysis.cycle?.medianDays != null ? `${formatMetric(analysis.cycle.medianDays)}d median` : '',
+    analysis.cycle?.consistency?.label ? t(analysis.cycle.consistency.label, lang) : '',
+    topSymptom ? `${topSymptom.name} (${topSymptom.count})` : '',
+  ].filter(Boolean).join(' · ');
+  return `<div class="insight-layout">${insightTimeline(image, analysis.cycle, state.insights?.interval, lang)}${insightWellness(image, state)}</div>
+    ${renderSymptomDetective(image, analysis.correlations?.detective, state.insights?.detective, lang)}
+    <div class="insight-report">
+      <section class="surface insight-doctor-card" aria-labelledby="doctor-prep-title">
+        <div class="doctor-prep-body">
+          <div>
+            <h2 id="doctor-prep-title">${t('Doctor visit prep', lang)}</h2>
+            <p class="insight-muted">${prepSummary ? escapeHtml(prepSummary) : t('Summary ready for your clinician', lang)}</p>
+          </div>
+          <div class="actions">
+            ${link('report', t('Open health report', lang), { style: 'secondary', glyph: 'note' })}
+            ${link('companion?prompt=visit', t('Prepare doctor questions', lang), { glyph: 'spark' })}
+          </div>
+        </div>
+        <p class="privacy-trust-strip">${icon('shield')}<span>${t('Encrypted locally on this device · No paywall · No ad tracking', lang)}</span></p>
+      </section>
+    </div>`;
 }
 
 function insights(image, state) {
@@ -1127,15 +1291,8 @@ function insights(image, state) {
   const flags = analysis.cycle.flags ?? [];
   const flagsCard = flags.length ? `<section class="surface prose"><h2>${t('Cycle pattern notices', lang)}</h2><ul class="flag-list">${flags.map(f => `<li>${escapeHtml(f.message)}</li>`).join('')}</ul><p class="analysis-note">Observed from saved dates only; not a diagnosis. Share your Health Report with a clinician if patterns persist.</p></section>` : '';
 
-  const corr = analysis.correlations;
-  const phaseKeys = ['menstrual', 'follicular', 'fertile', 'luteal'];
-  const corrRows = corr ? phaseKeys.filter(p => (corr.symptomsByPhase?.[p]?.length ?? 0) > 0 || corr.averagesByPhase?.[p]).map(p => {
-    const syms = (corr.symptomsByPhase?.[p] ?? []).map(s => `${escapeHtml(s.name)} (${s.count})`).join(', ');
-    const avg = corr.averagesByPhase?.[p];
-    const metrics = avg ? [avg.energy != null ? `Energy ${avg.energy}/5` : '', avg.stress != null ? `Stress ${avg.stress}/5` : '', avg.sleepHours != null ? `Sleep ${avg.sleepHours} h` : ''].filter(Boolean).join(' · ') : '';
-    return `<li><strong style="text-transform:capitalize">${p}</strong> <span>${[syms, metrics].filter(Boolean).join(' — ')}</span></li>`;
-  }) : [];
-  const corrCard = corrRows.length ? `<section class="surface prose"><h2>${t('Phase patterns & correlations', lang)}</h2><ul class="entry-list">${corrRows.join('')}</ul><p class="analysis-note">Correlations group saved logs by days since each logged period start.</p></section>` : '';
+  const storiesSection = renderBodyStories(image, analysis.stories, lang);
+  const corrCard = renderPhaseMap(image, analysis.correlations, lang);
 
   const peri = analysis.perimenopause;
   const periCard = (state.account?.goalMode === 'perimenopause' || (peri?.recent30?.total ?? 0) > 0)
@@ -1146,7 +1303,7 @@ function insights(image, state) {
     ? `<section class="surface prose"><h2>${t('Habits & meds summary', lang)}</h2><dl class="summary-list"><div><dt>${t('Average water', lang)}</dt><dd>${hs.averageWater != null ? `${hs.averageWater} glasses` : '—'}</dd></div><div><dt>${t('Latest weight', lang)}</dt><dd>${hs.latestWeight != null ? `${hs.latestWeight} kg` : '—'}</dd></div><div><dt>${t('Meds taken / missed', lang)}</dt><dd>${hs.medsTaken} / ${hs.medsMissed}</dd></div></dl>${hs.topTags.length ? `<p class="care-note">Top tags: ${hs.topTags.map(tg => `${escapeHtml(tg.name)} (${tg.count})`).join(', ')}</p>` : ''}${link('habits', t('Habits & meds', lang), { glyph: 'right' })}</section>`
     : '';
 
-  return `${title}<div data-insights-content>${renderInsightsContent(image,state)}</div>${flagsCard}${corrCard}${fertilityCard}${periCard}${habitsCard}<p class="insight-announcement" data-insight-announcement role="status"></p>`;
+  return `${title}${storiesSection}<div data-insights-content>${renderInsightsContent(image,state)}</div>${corrCard}${flagsCard}${fertilityCard}${periCard}${habitsCard}<p class="insight-announcement" data-insight-announcement role="status"></p>`;
 }
 
 export const carePrompts = [

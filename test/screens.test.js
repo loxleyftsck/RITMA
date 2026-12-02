@@ -463,3 +463,74 @@ test('Cycle calendar renders continuous range capsules, layer modes, live Day In
   assert.doesNotMatch(pausedMarkup, /data-action="cycle-/);
   assert.match(pausedMarkup, /Tracking is paused/);
 });
+
+test('Insights Storytelling Hub renders Body Stories, SVG rhythm curve, Symptom & Mood Detective, 4-phase map, and Doctor Prep', async () => {
+  const { careDraft } = await import('../src/screens.js');
+  assert.match(careDraft('visit'), /doctor visit/i);
+
+  const insightsState = {
+    ...preview,
+    insights: { detective: 'mood:radiant' },
+    moods: [
+      { date: '2026-11-12', mood: 'Tired', energy: 2, stress: 4 },
+      { date: '2026-11-20', mood: 'Radiant', energy: 5, stress: 1 },
+    ],
+    sleep: [
+      { date: '2026-11-12', minutes: 360, quality: 'Poor' },
+      { date: '2026-11-20', minutes: 480, quality: 'Restful' },
+    ],
+    symptoms: [{ date: '2026-11-12', name: 'Cramps', severity: 'Moderate' }],
+    analysis: {
+      cycle: {
+        loggedPeriods: 4,
+        medianDays: 28,
+        medianPeriodDays: 5,
+        consistency: { status: 'steady', label: 'Steady rhythm', spread: 1, withinTypicalRange: true },
+        intervals: [
+          { from: '2026-08-20', to: '2026-09-17', days: 28 },
+          { from: '2026-09-17', to: '2026-10-16', days: 29 },
+          { from: '2026-10-16', to: '2026-11-13', days: 28 },
+        ],
+      },
+      wellness: {
+        from: '2026-10-30',
+        through: '2026-11-28',
+        moodDays: 2,
+        symptomCount: 1,
+        symptomDays: 1,
+        symptomCounts: [{ name: 'Cramps', count: 1, days: 1 }],
+        sleepMinutes: { count: 2, average: 420 },
+      },
+      correlations: {
+        symptomsByPhase: { menstrual: [{ name: 'Cramps', count: 1 }] },
+        averagesByPhase: {
+          menstrual: { energy: 2, stress: 4, sleepHours: 6, days: 1, dominantMood: 'Tired' },
+          follicular: { energy: 5, stress: 1, sleepHours: 8, days: 1, dominantMood: 'Radiant' },
+        },
+        detective: [
+          { id: 'symptom:cramps', kind: 'symptom', name: 'Cramps', total: 2, peakPhase: 'menstrual', byPhase: { menstrual: 2, follicular: 0, fertile: 0, luteal: 0 } },
+          { id: 'mood:radiant', kind: 'mood', name: 'Radiant', total: 3, peakPhase: 'follicular', byPhase: { menstrual: 0, follicular: 2, fertile: 1, luteal: 0 } },
+        ],
+      },
+      stories: [
+        { id: 'cycle-rhythm', kind: 'cycle', phase: 'follicular', headline: 'Steady rhythm (28d median)', metric: '±1d', detail: 'Across 3 recent intervals.', prompt: 'visit' },
+        { id: 'energy-peak', kind: 'energy', phase: 'follicular', headline: 'Energy peaks in Follicular', metric: '5/5 vs 2/5', detail: 'Higher energy.', prompt: 'insights-mood' },
+      ],
+    },
+  };
+
+  const enMarkup = renderScreen(routeFromHash('#/insights'), image, insightsState);
+  assert.match(enMarkup, /Your body stories[\s\S]*Steady rhythm \(28d median\)[\s\S]*±1d/);
+  assert.match(enMarkup, /class="insight-rhythm-svg"[\s\S]*class="rhythm-band"[\s\S]*class="rhythm-line"/);
+  assert.match(enMarkup, /data-status="steady">Steady rhythm · ±1d/);
+  assert.match(enMarkup, /data-insight="detective" data-value="mood:radiant" aria-pressed="true"/);
+  assert.match(enMarkup, /data-insight-detail="detective"[\s\S]*Most frequent in Follicular/);
+  assert.match(enMarkup, /class="phase-corr-card" data-phase="menstrual"[\s\S]*class="phase-mood-art"[^>]*alt=""[\s\S]*Cramps \(1\)/);
+  assert.match(enMarkup, /class="surface insight-doctor-card"[\s\S]*href="#\/report">Open health report[\s\S]*href="#\/companion\?prompt=visit"[\s\S]*Encrypted locally on this device/);
+
+  const idMarkup = renderScreen(routeFromHash('#/insights'), image, { ...insightsState, account: { consent: true, language: 'id' } });
+  assert.match(idMarkup, /Cerita tubuh Anda/);
+  assert.match(idMarkup, /Detektif gejala &amp; suasana hati|Detektif gejala & suasana hati/);
+  assert.match(idMarkup, /Persiapan konsultasi dokter/);
+  assert.match(idMarkup, /Terenkripsi lokal di perangkat ini/);
+});

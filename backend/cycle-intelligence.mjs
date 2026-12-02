@@ -262,9 +262,37 @@ function phaseForDate(records, day) {
   return 'luteal';
 }
 
+const PHASE_NAMES = {
+  menstrual: 'Menstrual',
+  follicular: 'Follicular',
+  fertile: 'Ovulatory',
+  luteal: 'Luteal',
+};
+
+function cycleConsistency(recent) {
+  if (recent.length < 2) {
+    return { status: 'building', label: 'Building baseline', spread: null, withinTypicalRange: null };
+  }
+  const days = recent.map(entry => entry.days);
+  const spread = Math.max(...days) - Math.min(...days);
+  const withinTypicalRange = days.every(d => d >= 21 && d <= 35);
+  const status = spread <= 4 && withinTypicalRange
+    ? 'steady'
+    : spread <= 7 && withinTypicalRange
+      ? 'moderate'
+      : 'varying';
+  const label = {
+    steady: 'Steady rhythm',
+    moderate: 'Balanced variation',
+    varying: 'Varying rhythm',
+  }[status];
+  return { status, label, spread, withinTypicalRange };
+}
+
 function phaseCorrelations(records, moods, symptoms, sleep) {
   const phaseKeys = ['menstrual', 'follicular', 'fertile', 'luteal'];
   const symptomMaps = Object.fromEntries(phaseKeys.map(p => [p, new Map()]));
+  const allSymptoms = new Map();
   const displayNames = new Map();
   for (const s of symptoms) {
     const day = dayNumber(s?.date);
@@ -276,6 +304,12 @@ function phaseCorrelations(records, moods, symptoms, sleep) {
     if (!key) continue;
     displayNames.set(key, trimmed);
     symptomMaps[phase].set(key, (symptomMaps[phase].get(key) ?? 0) + 1);
+    if (!allSymptoms.has(key)) {
+      allSymptoms.set(key, { key, name: trimmed, total: 0, byPhase: { menstrual: 0, follicular: 0, fertile: 0, luteal: 0 } });
+    }
+    const item = allSymptoms.get(key);
+    item.total++;
+    item.byPhase[phase]++;
   }
   const symptomsByPhase = {};
   for (const p of phaseKeys) {
@@ -285,13 +319,25 @@ function phaseCorrelations(records, moods, symptoms, sleep) {
       .map(([key, count]) => ({ name: displayNames.get(key), count }));
   }
 
-  const buckets = Object.fromEntries(phaseKeys.map(p => [p, { energy: [], stress: [], sleep: [], dates: new Set() }]));
+  const buckets = Object.fromEntries(phaseKeys.map(p => [p, { energy: [], stress: [], sleep: [], moods: new Map(), dates: new Set() }]));
+  const allMoods = new Map();
   for (const m of moods) {
     const day = dayNumber(m?.date);
     if (day === null) continue;
     const phase = phaseForDate(records, day);
     if (!phase) continue;
     buckets[phase].dates.add(m.date);
+    if (typeof m.mood === 'string' && m.mood.trim()) {
+      const moodName = m.mood.trim();
+      buckets[phase].moods.set(moodName, (buckets[phase].moods.get(moodName) ?? 0) + 1);
+      const moodKey = moodName.toLocaleLowerCase('en');
+      if (!allMoods.has(moodKey)) {
+        allMoods.set(moodKey, { key: moodKey, name: moodName, total: 0, byPhase: { menstrual: 0, follicular: 0, fertile: 0, luteal: 0 } });
+      }
+      const mItem = allMoods.get(moodKey);
+      mItem.total++;
+      mItem.byPhase[phase]++;
+    }
     if (Number.isInteger(m.energy) && m.energy >= 1 && m.energy <= 5) buckets[phase].energy.push(m.energy);
     if (Number.isInteger(m.stress) && m.stress >= 1 && m.stress <= 5) buckets[phase].stress.push(m.stress);
   }
@@ -307,16 +353,129 @@ function phaseCorrelations(records, moods, symptoms, sleep) {
   const round1 = v => v === null ? null : Math.round(v * 10) / 10;
   for (const p of phaseKeys) {
     const b = buckets[p];
-    if (b.dates.size || b.energy.length || b.stress.length || b.sleep.length) {
+    const moodCounts = [...b.moods.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en'))
+      .map(([name, count]) => ({ name, count }));
+    if (b.dates.size || b.energy.length || b.stress.length || b.sleep.length || moodCounts.length) {
       averagesByPhase[p] = {
         energy: round1(average(b.energy)),
         stress: round1(average(b.stress)),
         sleepHours: round1(average(b.sleep)),
         days: b.dates.size,
+        dominantMood: moodCounts[0]?.name ?? null,
+        moodCounts,
       };
     }
   }
-  return { symptomsByPhase, averagesByPhase };
+
+  const peakFor = byPhase => phaseKeys.reduce((best, p) => (byPhase[p] > byPhase[best] ? p : best), 'menstrual');
+  const detective = [
+    ...[...allSymptoms.values()].map(item => ({
+      id: `symptom:${item.key}`,
+      kind: 'symptom',
+      name: item.name,
+      total: item.total,
+      peakPhase: peakFor(item.byPhase),
+      byPhase: item.byPhase,
+    })),
+    ...[...allMoods.values()].map(item => ({
+      id: `mood:${item.key}`,
+      kind: 'mood',
+      name: item.name,
+      total: item.total,
+      peakPhase: peakFor(item.byPhase),
+      byPhase: item.byPhase,
+    })),
+  ]
+    .sort((a, b) => b.total - a.total || (a.kind === b.kind ? a.name.localeCompare(b.name, 'en') : a.kind === 'symptom' ? -1 : 1))
+    .slice(0, 8);
+
+  return { symptomsByPhase, averagesByPhase, detective };
+}
+
+function buildStories({ recent, medianDays, consistency, correlations, moods = [], sleep = [] }) {
+  const stories = [];
+  if (recent.length >= 2 && medianDays != null) {
+    stories.push({
+      id: 'cycle-rhythm',
+      kind: 'cycle',
+      phase: 'follicular',
+      headline: `${consistency.label} (${Math.round(medianDays)}d median)`,
+      metric: `±${consistency.spread}d`,
+      detail: `Across ${recent.length} recent intervals (${consistency.withinTypicalRange ? 'all within the 21–35 day reference range' : 'varying around the 21–35 day reference range'}).`,
+      prompt: 'visit',
+    });
+  }
+
+  const phaseKeys = ['menstrual', 'follicular', 'fertile', 'luteal'];
+  const energyPhases = phaseKeys
+    .map(p => ({ phase: p, energy: correlations.averagesByPhase?.[p]?.energy }))
+    .filter(item => typeof item.energy === 'number');
+  if (energyPhases.length >= 2) {
+    const peak = energyPhases.reduce((best, item) => (item.energy > best.energy ? item : best));
+    const dip = energyPhases.reduce((low, item) => (item.energy < low.energy ? item : low));
+    if (peak.energy - dip.energy >= 0.8) {
+      const peakTitle = PHASE_NAMES[peak.phase];
+      const dipTitle = PHASE_NAMES[dip.phase];
+      stories.push({
+        id: 'energy-peak',
+        kind: 'energy',
+        phase: peak.phase,
+        headline: `Energy peaks in ${peakTitle}`,
+        metric: `${peak.energy}/5 vs ${dip.energy}/5`,
+        detail: `Average energy reaches ${peak.energy}/5 in your ${peakTitle.toLowerCase()} days vs ${dip.energy}/5 in ${dipTitle.toLowerCase()} days.`,
+        prompt: 'insights-mood',
+      });
+    }
+  }
+
+  const topSymptom = (correlations.detective ?? []).find(item => item.kind === 'symptom' && item.total >= 2);
+  if (topSymptom) {
+    const phaseName = PHASE_NAMES[topSymptom.peakPhase];
+    stories.push({
+      id: 'symptom-cluster',
+      kind: 'symptom',
+      phase: topSymptom.peakPhase,
+      headline: `${topSymptom.name} clusters in ${phaseName}`,
+      metric: `${topSymptom.byPhase[topSymptom.peakPhase]} of ${topSymptom.total}`,
+      detail: `${topSymptom.byPhase[topSymptom.peakPhase]} of ${topSymptom.total} logged ${topSymptom.name.toLowerCase()} entries occurred in your ${phaseName.toLowerCase()} window.`,
+      prompt: 'insights-symptoms',
+    });
+  }
+
+  const sleepByDate = new Map();
+  for (const sl of sleep) {
+    if (typeof sl?.date === 'string' && Number.isInteger(sl?.minutes) && sl.minutes >= 0 && sl.minutes <= 1440) {
+      sleepByDate.set(sl.date, sl.minutes);
+    }
+  }
+  const calmSleep = [];
+  const stressedSleep = [];
+  for (const m of moods) {
+    const mins = sleepByDate.get(m?.date);
+    if (mins == null || !Number.isInteger(m?.stress)) continue;
+    if (m.stress <= 2) calmSleep.push(mins);
+    else if (m.stress >= 4) stressedSleep.push(mins);
+  }
+  if (calmSleep.length >= 1 && stressedSleep.length >= 1) {
+    const avgCalm = average(calmSleep);
+    const avgStressed = average(stressedSleep);
+    const diffMin = avgCalm - avgStressed;
+    if (Math.abs(diffMin) >= 20) {
+      const round1 = v => Math.round((v / 60) * 10) / 10;
+      stories.push({
+        id: 'sleep-stress',
+        kind: 'sleep',
+        phase: 'luteal',
+        headline: diffMin > 0 ? 'More sleep on calmer days' : 'Longer sleep on higher-stress days',
+        metric: `${diffMin > 0 ? '+' : ''}${Math.round(diffMin)} min`,
+        detail: `Logged sleep averages ${round1(avgCalm)} h on low-stress days (1–2/5) vs ${round1(avgStressed)} h on high-stress days (4–5/5).`,
+        prompt: 'insights-sleep',
+      });
+    }
+  }
+
+  return stories.slice(0, 4);
 }
 
 function perimenopauseTrend(symptoms, sleep, today) {
@@ -400,6 +559,8 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
   const estimatedPhase = suppressed
     ? { phase: 'undetermined', cycleDay: null, fertileWindow: null, disclaimer: 'Cycle forecasts are paused while hormonal no-bleed tracking is enabled.' }
     : estimatePhase({ records, closed, next, medianDays, medianPeriodDays, today, asOf, recorded, estimated });
+  const consistency = cycleConsistency(recent);
+  const correlations = phaseCorrelations(records, moods, symptoms, sleep);
   return {
     asOf,
     goalMode,
@@ -413,6 +574,7 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
       intervals,
       medianDays,
       medianPeriodDays,
+      consistency,
       phaseToday: suppressed ? 'undetermined' : recorded ? 'recorded-menstrual-day' : estimated ? 'estimated-menstrual-start' : 'undetermined',
       estimatedPhase,
       flags: cycleFlags(recent, closed),
@@ -423,7 +585,8 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
       wellbeing: wellbeingScore(wellness),
     },
     fertility: fertilitySummary(fertility, today),
-    correlations: phaseCorrelations(records, moods, symptoms, sleep),
+    correlations,
+    stories: buildStories({ recent, medianDays, consistency, correlations, moods, sleep }),
     perimenopause: perimenopauseTrend(symptoms, sleep, today),
     habitsSummary: habitsSummary(habits, medications, today),
     kicksCount: Array.isArray(kicks) ? kicks.length : 0,

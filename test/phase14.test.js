@@ -44,7 +44,41 @@ test('analyzeHistory computes phase correlations, irregularity flags, hormonal s
   assert.equal(analysis.correlations.symptomsByPhase.menstrual[0].name, 'Cramps');
   assert.equal(analysis.correlations.symptomsByPhase.menstrual[0].count, 2);
   assert.equal(analysis.correlations.averagesByPhase.menstrual.energy, 2);
+  assert.equal(analysis.correlations.averagesByPhase.menstrual.dominantMood, 'Tired');
   assert.equal(analysis.correlations.averagesByPhase.follicular.energy, 4);
+  assert.equal(analysis.correlations.averagesByPhase.follicular.dominantMood, 'Calm');
+
+  assert.equal(analysis.cycle.consistency.status, 'varying');
+  const crampsDetective = analysis.correlations.detective.find(item => item.id === 'symptom:cramps');
+  assert.equal(crampsDetective.total, 2);
+  assert.equal(crampsDetective.peakPhase, 'menstrual');
+
+  const energyStory = analysis.stories.find(s => s.id === 'energy-peak');
+  assert.ok(energyStory);
+  assert.equal(energyStory.phase, 'follicular');
+  const symptomStory = analysis.stories.find(s => s.id === 'symptom-cluster');
+  assert.ok(symptomStory);
+  assert.match(symptomStory.headline, /Cramps clusters in Menstrual/);
+
+  const steady = analyzeHistory({
+    cycles: [
+      { start: '2026-08-01', end: '2026-08-05', source: 'range' },
+      { start: '2026-08-29', end: '2026-09-02', source: 'range' },
+      { start: '2026-09-27', end: '2026-10-01', source: 'range' },
+      { start: '2026-10-25', end: '2026-10-29', source: 'range' },
+    ],
+    moods: [
+      { date: '2026-10-26', mood: 'Tired', energy: 2, stress: 4 },
+      { date: '2026-11-02', mood: 'Radiant', energy: 5, stress: 1 },
+    ],
+    sleep: [
+      { date: '2026-10-26', minutes: 360, quality: 'Poor' },
+      { date: '2026-11-02', minutes: 480, quality: 'Restful' },
+    ],
+  }, '2026-11-10');
+  assert.equal(steady.cycle.consistency.status, 'steady');
+  assert.ok(steady.stories.some(s => s.id === 'cycle-rhythm'));
+  assert.ok(steady.stories.some(s => s.id === 'sleep-stress' && s.metric === '+120 min'));
 
   assert.equal(analysis.perimenopause.recent30.hotFlashes, 2);
   assert.equal(analysis.perimenopause.recent30.nightSweats, 1);

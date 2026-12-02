@@ -742,13 +742,14 @@ function selectInsight(control) {
   if (timeline) timeline.scrollLeft = timelineOffset;
   const selected = [...content.querySelectorAll(`[data-insight="${insight}"]`)].find(element => element.dataset.value === value);
   selected?.focus({ preventScroll:true });
-  const marker = selected?.querySelector('.insight-point, .insight-day-mark > *, .icon') ?? selected;
+  const marker = selected?.querySelector('.insight-point, .insight-day-mark > *, .detective-mood-icon, .icon') ?? selected;
   playMotion(marker, [{ transform:'scale(.87)' }, { transform:'scale(1.14)' }, { transform:'scale(1)' }], 200);
-  const detail = content.querySelector(`[data-insight-detail="${insight === 'interval' ? 'interval' : 'day'}"]`);
+  const detailKind = insight === 'interval' ? 'interval' : insight === 'detective' ? 'detective' : 'day';
+  const detail = content.querySelector(`[data-insight-detail="${detailKind}"]`);
   if (detail) {
     reveal(detail, { y:3, duration:150 });
     if (insight !== 'filter') {
-      const summary = insight === 'interval' ? detail.innerText : detail.querySelector('h3').textContent;
+      const summary = insight === 'interval' ? detail.innerText : (detail.querySelector('h3')?.textContent ?? detail.innerText);
       document.querySelector('[data-insight-announcement]').textContent = `${summary.trim()} selected.`;
     }
   }
