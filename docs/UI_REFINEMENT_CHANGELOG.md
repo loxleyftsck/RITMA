@@ -47,3 +47,7 @@
 
 ## Phase-Adaptive Companion Hero & Instant Mood Dock (`#/home`)
 - **4-Phase Adaptive Palette & Progress Hero (`src/screens.js`, `src/styles.css`, `src/i18n.js`):** Added dynamic `[data-phase]` color palettes (blush rose, dreamy lavender, mint sage, warm peach) paired with an SVG `.cycle-progress-svg` ring framing the circular 3D phase companion, supportive phase whispers, empathetic mood-validation micro-copy under logged mood chips, and a compact mobile-first Hero height so both `+ Log period` and the 5-mood `Daily check-in` dock sit comfortably above the fold at `390×844`.
+
+## Color Science Upgrade, Comfort Themes & Quick Privacy Blur
+- **Warm Linen Default + 3 Comfort Themes (`src/styles.css`, `src/app.js`, `src/screens.js`, `index.html`):** Moved the default `:root` canvas from milk-pink to Warm Linen Ivory (`#fcf9f6`) and added **Botanical Sage** (`data-theme="sage"`) and **Warm Night · Migraine-Safe** (`data-theme="night"`, espresso-plum `#1b161a` + cream `#f2eae5` + `brand/logo-dark.svg`) selectable from the header or Settings swatches.
+- **Anti-Shoulder-Surfing Privacy Blur & CVD Polish (`src/app.js`, `src/screens.js`, `src/i18n.js`, `src/styles.css`):** Added header/Settings `toggle-discreet` (`data-discreet="true"`) blurring sensitive metrics and notes with hover-peek support, plus `spark`/`alert`/`moon` icons inside Insights phase meters in EN/ID.

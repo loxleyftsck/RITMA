@@ -577,3 +577,40 @@ test('Home renders Phase-Adaptive Companion Hero, SVG progress ring, empathetic 
   assert.match(pausedNeutral, /class="surface cycle-glance" data-phase="neutral"/);
   assert.match(pausedNeutral, /onboarding\/self-care\.webp/);
 });
+
+test('Comfort theme picker, night dark logo, discreet privacy blur control, and CVD meter icons render cleanly', () => {
+  const settingsEn = renderScreen(routeFromHash('#/settings'), image, {
+    ...preview,
+    theme: 'sage',
+    discreet: true,
+    account: { consent: true },
+  });
+  assert.match(settingsEn, /data-action="set-theme" data-theme="blush" aria-pressed="false"/);
+  assert.match(settingsEn, /data-action="set-theme" data-theme="sage" aria-pressed="true"/);
+  assert.match(settingsEn, /data-action="set-theme" data-theme="night" aria-pressed="false"/);
+  assert.match(settingsEn, /data-action="toggle-discreet" aria-pressed="true"/);
+  assert.match(settingsEn, /Botanical Sage/);
+
+  const settingsId = renderScreen(routeFromHash('#/settings'), image, {
+    ...preview,
+    theme: 'night',
+    discreet: false,
+    account: { consent: true, language: 'id' },
+  });
+  assert.match(settingsId, /Warna &amp; kenyamanan mata|Warna & kenyamanan mata/);
+  assert.match(settingsId, /Malam Hangat/);
+  assert.match(settingsId, /Blur privasi cepat/);
+
+  const nightWelcome = renderScreen(routeFromHash('#/welcome'), image, { ...preview, theme: 'night' });
+  assert.match(nightWelcome, /\/assets\/brand\/logo-dark\.svg/);
+
+  const cvdInsights = renderScreen(routeFromHash('#/insights'), image, {
+    ...preview,
+    analysis: {
+      cycle: { loggedPeriods: 2, medianDays: 28, intervals: [{ from: '2026-10-01', to: '2026-10-29', days: 28 }] },
+      wellness: { from: '2026-10-01', through: '2026-10-30', moodDays: 1, symptomCount: 0, symptomDays: 0, sleepMinutes: { count: 1, average: 420 } },
+      correlations: { symptomsByPhase: {}, averagesByPhase: { menstrual: { energy: 2, stress: 4, sleepHours: 7, days: 1, dominantMood: 'Tired' } } },
+    },
+  });
+  assert.match(cvdInsights, /class="phase-meter-label"><svg class="icon"[\s\S]*Energy[\s\S]*class="phase-meter-label"><svg class="icon"[\s\S]*Stress/);
+});

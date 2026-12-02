@@ -39,6 +39,45 @@ function setLockedStorage(locked) {
   } catch {}
 }
 
+const validThemes = new Set(['blush', 'sage', 'night']);
+const themeMetaColors = { blush: '#fcf9f6', sage: '#f5f9f6', night: '#1b161a' };
+const themeToastLabels = {
+  blush: 'Theme: Blush Linen.',
+  sage: 'Theme: Botanical Sage.',
+  night: 'Theme: Warm Night.',
+};
+
+function savedTheme() {
+  try {
+    const stored = localStorage.getItem('lunara-theme');
+    return validThemes.has(stored) ? stored : 'blush';
+  } catch {
+    return 'blush';
+  }
+}
+
+function setThemeStorage(theme) {
+  try { localStorage.setItem('lunara-theme', theme); } catch {}
+}
+
+function savedDiscreet() {
+  try { return sessionStorage.getItem('lunara-discreet') === '1'; } catch { return false; }
+}
+
+function setDiscreetStorage(active) {
+  try {
+    if (active) sessionStorage.setItem('lunara-discreet', '1');
+    else sessionStorage.removeItem('lunara-discreet');
+  } catch {}
+}
+
+function applyAppearance() {
+  const theme = validThemes.has(state.theme) ? state.theme : 'blush';
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.discreet = String(Boolean(state.discreet));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeMetaColors[theme]);
+}
+
 function initialState() {
   const now = new Date();
   return {
@@ -47,7 +86,8 @@ function initialState() {
     kickSession: { kicks: 0, startedAt: null, startedMs: null }, locked: savedLocked(),
     month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', care: { status:'idle', language:'en' },
     report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
-    language: savedLanguage(), notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, importPreview: null,
+    language: savedLanguage(), theme: savedTheme(), discreet: savedDiscreet(),
+    notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, importPreview: null,
   };
 }
 
@@ -111,6 +151,7 @@ function render(focusPage = false) {
   cleanupReveals = null;
   const lang = languageOf(state);
   document.documentElement.lang = lang;
+  applyAppearance();
   const route = routeFromHash(location.hash);
   const partnerToken = route.name === 'partner' ? route.query.get('token') : null;
   if (!state.account && !entryRoutes.has(route.name) && !partnerToken) {
@@ -149,12 +190,16 @@ function render(focusPage = false) {
     app.innerHTML = `<main id="main" ${standalonePrivacy ? 'class="workspace"' : ''} tabindex="-1">${content}</main>`;
   } else {
     const lockBtn = state.account?.hasPin ? `<button type="button" class="icon-button" data-action="lock-app" aria-label="${escapeHtml(t('Lock app', lang))}">${icon('shield')}</button>` : '';
+    const discreetBtn = `<button type="button" class="icon-button${state.discreet ? ' is-active' : ''}" data-action="toggle-discreet" aria-pressed="${Boolean(state.discreet)}" aria-label="${escapeHtml(t(state.discreet ? 'Disable privacy blur' : 'Enable privacy blur', lang))}">${icon(state.discreet ? 'eye-off' : 'eye')}</button>`;
+    const themeIcon = state.theme === 'night' ? 'moon' : state.theme === 'sage' ? 'leaf' : 'spark';
+    const themeBtn = `<button type="button" class="icon-button" data-action="cycle-theme" aria-label="${escapeHtml(t('Switch color theme', lang))}">${icon(themeIcon)}</button>`;
+    const railLogo = state.theme === 'night' ? 'brand/logo-dark' : 'brand/logo-primary';
     app.innerHTML = `<div class="app-layout"><aside class="rail">
-      <a href="#/home" class="rail-logo">${image('brand/logo-primary', { eager: true })}</a>
+      <a href="#/home" class="rail-logo">${image(railLogo, { eager: true })}</a>
       <nav class="desktop-nav" aria-label="Main">${navigation(primaryNav, desktopActive, lang)}</nav>
       <nav class="desktop-nav supporting" aria-label="Library and records">${navigation([['wellness','Wellness library','book'],['report','Health report','note']], route.name, lang)}</nav>
     </aside><div class="shell">
-      <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions">${lockBtn}<button type="button" class="icon-button" data-action="toggle-language" aria-label="Switch language">${lang.toUpperCase()}</button><a href="#/wellness" class="icon-button" aria-label="${escapeHtml(t('Wellness library', lang))}">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="${escapeHtml(t('Settings', lang))}">${icon('settings')}</a></div></header>
+      <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions">${lockBtn}${discreetBtn}${themeBtn}<button type="button" class="icon-button" data-action="toggle-language" aria-label="Switch language">${lang.toUpperCase()}</button><a href="#/wellness" class="icon-button" aria-label="${escapeHtml(t('Wellness library', lang))}">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="${escapeHtml(t('Settings', lang))}">${icon('settings')}</a></div></header>
       <main id="main" class="workspace" data-screen="${route.name}" tabindex="-1">${content}</main>
       <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav></div></div>`;
   }
@@ -490,6 +535,34 @@ const actions = {
     state.partnerShareToken = '';
     render();
     notify('Partner share link revoked.');
+  },
+  'set-theme': control => {
+    const next = validThemes.has(control.dataset.theme) ? control.dataset.theme : 'blush';
+    state.theme = next;
+    setThemeStorage(next);
+    applyAppearance();
+    render();
+    document.querySelector(`[data-action="set-theme"][data-theme="${next}"]`)?.focus({ preventScroll: true });
+    notify(themeToastLabels[next]);
+  },
+  'cycle-theme': () => {
+    const order = ['blush', 'sage', 'night'];
+    const current = order.indexOf(validThemes.has(state.theme) ? state.theme : 'blush');
+    const next = order[(current + 1) % order.length];
+    state.theme = next;
+    setThemeStorage(next);
+    applyAppearance();
+    render();
+    document.querySelector('[data-action="cycle-theme"]')?.focus({ preventScroll: true });
+    notify(themeToastLabels[next]);
+  },
+  'toggle-discreet': () => {
+    state.discreet = !state.discreet;
+    setDiscreetStorage(state.discreet);
+    applyAppearance();
+    render();
+    document.querySelector('[data-action="toggle-discreet"]')?.focus({ preventScroll: true });
+    notify(state.discreet ? 'Privacy blur enabled.' : 'Privacy blur disabled.');
   },
   'set-language': control => {
     const lang = control.dataset.language === 'id' ? 'id' : 'en';

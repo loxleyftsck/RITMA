@@ -145,6 +145,7 @@ function dailyInsightCopy(analysis, lang = 'en') {
 
 function welcome(image, state) {
   const lang = languageOf(state);
+  const logoAsset = state?.theme === 'night' ? 'brand/logo-dark' : 'brand/logo-primary';
   const pillars = [
     ['cycle', t('Private cycle clarity', lang), t('Log period dates, cycle notes, and body signals on your own local device without tracking ads.', lang)],
     ['heart', t('Mood & body context', lang), t('Record daily check-ins, energy, stress, sleep, and symptoms at a pace that feels supportive.', lang)],
@@ -152,10 +153,10 @@ function welcome(image, state) {
   ];
   return `<div class="welcome"><div class="welcome-inner" data-welcome-stage>
     <div class="welcome-copy">
-      <div class="welcome-brand">${image('brand/logo-primary', { className: 'welcome-logo', eager: true })}</div>
+      <div class="welcome-brand">${image(logoAsset, { className: 'welcome-logo', eager: true })}</div>
       <div class="welcome-message">
         <h1 id="page-title" tabindex="-1"><span class="headline-line">${t('Understand your body.', lang)}</span> <span class="headline-line">${t('Own your rhythm.', lang)}</span></h1>
-        ${image('brand/logo-primary', { className: 'welcome-mobile-logo', eager: true })}
+        ${image(logoAsset, { className: 'welcome-mobile-logo', eager: true })}
         <p class="welcome-lead">${t('A space for cycle awareness, check-ins and everyday care.', lang)}</p>
         <div class="actions welcome-ctas">${link('onboarding', t('Get started', lang), { style: 'primary', glyph: 'right' })}${link('login', t('Sign in', lang), { style: 'secondary' })}</div>
         <div class="actions welcome-lang" role="group" aria-label="Language"><button type="button" class="action ${lang === 'en' ? 'primary' : 'secondary'}" data-action="set-language" data-language="en">EN</button><button type="button" class="action ${lang === 'id' ? 'primary' : 'secondary'}" data-action="set-language" data-language="id">ID</button></div>
@@ -1264,9 +1265,9 @@ function renderPhaseMap(image, corr, lang = 'en') {
       ? `<span class="phase-mood-pill">${image('mood/' + moodName.toLowerCase(), { className: 'phase-mood-art', decorative: true })}<span>${escapeHtml(t(moodName, lang))}</span></span>`
       : '';
     const meters = [
-      avg?.energy != null ? `<div class="phase-meter"><span>${t('Energy', lang)}</span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-energy" style="width:${Math.round((avg.energy / 5) * 100)}%"></span></div><strong>${avg.energy}/5</strong></div>` : '',
-      avg?.stress != null ? `<div class="phase-meter"><span>${t('Stress', lang)}</span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-stress" style="width:${Math.round((avg.stress / 5) * 100)}%"></span></div><strong>${avg.stress}/5</strong></div>` : '',
-      avg?.sleepHours != null ? `<div class="phase-meter"><span>${t('Sleep', lang)}</span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-sleep" style="width:${Math.min(100, Math.round((avg.sleepHours / 9) * 100))}%"></span></div><strong>${avg.sleepHours} h</strong></div>` : '',
+      avg?.energy != null ? `<div class="phase-meter"><span class="phase-meter-label">${icon('spark')}<span>${t('Energy', lang)}</span></span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-energy" style="width:${Math.round((avg.energy / 5) * 100)}%"></span></div><strong>${avg.energy}/5</strong></div>` : '',
+      avg?.stress != null ? `<div class="phase-meter"><span class="phase-meter-label">${icon('alert')}<span>${t('Stress', lang)}</span></span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-stress" style="width:${Math.round((avg.stress / 5) * 100)}%"></span></div><strong>${avg.stress}/5</strong></div>` : '',
+      avg?.sleepHours != null ? `<div class="phase-meter"><span class="phase-meter-label">${icon('moon')}<span>${t('Sleep', lang)}</span></span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-sleep" style="width:${Math.min(100, Math.round((avg.sleepHours / 9) * 100))}%"></span></div><strong>${avg.sleepHours} h</strong></div>` : '',
     ].filter(Boolean).join('');
     const chips = syms.length
       ? `<div class="phase-sym-chips">${syms.map(s => `<span class="inspector-chip">${escapeHtml(s.name)} (${s.count})</span>`).join('')}</div>`
@@ -1501,7 +1502,28 @@ function settings(state) {
   const preview = state.importPreview;
   const sleepCount = preview?.entries?.filter(e => e.type === 'sleep').length ?? 0;
   const bbtCount = preview?.entries?.filter(e => e.type === 'bbt').length ?? 0;
+  const currentTheme = ['blush', 'sage', 'night'].includes(state.theme) ? state.theme : 'blush';
+  const discreetActive = Boolean(state.discreet);
+  const themes = [
+    ['blush', t('Blush Linen', lang), t('Warm ivory & soft mauve', lang), ['#fcf9f6', '#f4d9e4', '#98345e']],
+    ['sage', t('Botanical Sage', lang), t('Discreet neutral & eye-calming green', lang), ['#f5f9f6', '#cbe4d5', '#2e6b52']],
+    ['night', t('Warm Night', lang), t('Low-glare warm dark for night & migraines', lang), ['#1b161a', '#3e323b', '#d482a4']],
+  ];
   return `${link('profile', t('Back to profile', lang), { glyph: 'left' })}${heading(t('Settings', lang), t('Adjust your tracking and interface preferences.', lang))}
+    <section class="surface prose appearance-section" aria-labelledby="appearance-heading">
+      <h2 id="appearance-heading">${t('Color & eye comfort', lang)}</h2>
+      <div class="theme-picker" role="group" aria-label="${escapeHtml(t('Color & eye comfort', lang))}">
+        ${themes.map(([id, title, desc, swatches]) => `<button type="button" class="theme-option" data-action="set-theme" data-theme="${id}" aria-pressed="${currentTheme === id}">
+          <span class="theme-swatches" aria-hidden="true">${swatches.map(hex => `<i style="background:${hex}"></i>`).join('')}</span>
+          <strong>${escapeHtml(title)}</strong>
+          <span>${escapeHtml(desc)}</span>
+        </button>`).join('')}
+      </div>
+      <div class="discreet-row">
+        <div><strong>${t('Discreet privacy blur', lang)}</strong><p>${t('Blur sensitive cycle & symptom details in public spaces.', lang)}</p></div>
+        <button type="button" class="action secondary" data-action="toggle-discreet" aria-pressed="${discreetActive}">${icon(discreetActive ? 'eye-off' : 'eye')}<span>${t(discreetActive ? 'Disable privacy blur' : 'Enable privacy blur', lang)}</span></button>
+      </div>
+    </section>
     <form class="surface prose form-stack" data-form="settings"><label class="field"><span>${t('Display name', lang)}</span><input name="name" maxlength="60" value="${escapeHtml(state.name)}" required></label>${trackingFields(account, lang)}<label class="setting"><input type="checkbox" name="motion" ${state.reduceMotion ? 'checked' : ''}> ${t('Reduce interface motion', lang)}</label><button class="action primary" type="submit">${t('Apply preferences', lang)}</button></form>
     <section class="surface prose"><h2>${t('Quick-lock PIN', lang)}</h2>
       <p>${account.hasPin ? 'A 4 to 6 digit quick-lock PIN is enabled on this account.' : 'Add an optional 4 to 6 digit PIN to lock LUNARA without signing out.'}</p>

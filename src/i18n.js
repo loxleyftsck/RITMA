@@ -272,6 +272,23 @@ const id = {
   'Be extra gentle with yourself today.': 'Bersikaplah lebih lembut pada diri sendiri hari ini.',
   'Rest counts too — take things slow.': 'Istirahat juga berarti — jalani hari ini pelan-pelan saja.',
   'Sending warmth. Small steps are enough today.': 'Mengirim kehangatan. Langkah kecil sudah cukup hari ini.',
+  'Color & eye comfort': 'Warna & kenyamanan mata',
+  'Blush Linen': 'Blush Linen',
+  'Botanical Sage': 'Botanical Sage',
+  'Warm Night': 'Malam Hangat',
+  'Warm ivory & soft mauve': 'Gading hangat & mauve lembut',
+  'Discreet neutral & eye-calming green': 'Netral tenang & hijau penyejuk mata',
+  'Low-glare warm dark for night & migraines': 'Gelap hangat rendah silau untuk malam & migrain',
+  'Switch color theme': 'Ganti tema warna',
+  'Enable privacy blur': 'Aktifkan blur privasi',
+  'Disable privacy blur': 'Nonaktifkan blur privasi',
+  'Discreet privacy blur': 'Blur privasi cepat',
+  'Blur sensitive cycle & symptom details in public spaces.': 'Buramkan detail siklus & gejala sensitif saat di ruang publik.',
+  'Privacy blur enabled.': 'Blur privasi diaktifkan.',
+  'Privacy blur disabled.': 'Blur privasi dinonaktifkan.',
+  'Theme: Blush Linen.': 'Tema: Blush Linen.',
+  'Theme: Botanical Sage.': 'Tema: Botanical Sage.',
+  'Theme: Warm Night.': 'Tema: Malam Hangat.',
 };
 
 export function t(text, lang = 'en') {
