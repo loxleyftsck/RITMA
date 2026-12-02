@@ -74,7 +74,7 @@ export function runAnimation(element, keyframes, {
 }
 
 /**
- * Fade-up reveal from a subtle vertical offset (reduced motion uses opacity only).
+ * Fade-up reveal from a subtle vertical offset (never leaves elements hidden at opacity 0).
  */
 export function fadeUp(element, {
   y = 10,
@@ -85,15 +85,15 @@ export function fadeUp(element, {
   return runAnimation(
     element,
     [
-      { opacity: 0, transform: `translate3d(0, ${y}px, 0)` },
+      { opacity: 0.78, transform: `translate3d(0, ${y}px, 0)` },
       { opacity: 1, transform: 'translate3d(0, 0, 0)' },
     ],
     {
       duration,
       delay,
-      fill: delay > 0 ? 'both' : 'none',
+      fill: 'none',
       reduceMotion,
-      reducedKeyframes: [{ opacity: 0.72 }, { opacity: 1 }],
+      reducedKeyframes: [{ opacity: 0.85 }, { opacity: 1 }],
     },
   );
 }
@@ -107,12 +107,12 @@ export function fadeThrough(element, {
 } = {}) {
   return runAnimation(
     element,
-    [{ opacity: 0.01 }, { opacity: 1 }],
+    [{ opacity: 0.72 }, { opacity: 1 }],
     {
       duration,
       easing: MOTION_TOKENS.easeStandard,
       reduceMotion,
-      reducedKeyframes: [{ opacity: 0.86 }, { opacity: 1 }],
+      reducedKeyframes: [{ opacity: 0.88 }, { opacity: 1 }],
       reducedDuration: 100,
     },
   );

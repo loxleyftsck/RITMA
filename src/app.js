@@ -169,9 +169,9 @@ function render(focusPage = false) {
     if (focusPage || !document.documentElement.dataset.welcomeChoreographed) {
       document.documentElement.dataset.welcomeChoreographed = '1';
       fadeUp(document.querySelector('.welcome-brand'), { y: 8, duration: MOTION_TOKENS.card, reduceMotion: state.reduceMotion });
-      staggerReveal(document.querySelectorAll('.headline-line'), { y: 14, duration: 280, stagger: 70, baseDelay: 40, reduceMotion: state.reduceMotion });
-      fadeUp(document.querySelector('.welcome-lead'), { y: 8, duration: 240, delay: 140, reduceMotion: state.reduceMotion });
-      fadeUp(document.querySelector('.welcome-ctas'), { y: 8, duration: 240, delay: 190, reduceMotion: state.reduceMotion });
+      staggerReveal(document.querySelectorAll('.headline-line'), { y: 12, duration: 260, stagger: 45, baseDelay: 0, reduceMotion: state.reduceMotion });
+      fadeUp(document.querySelector('.welcome-lead'), { y: 8, duration: 240, delay: 70, reduceMotion: state.reduceMotion });
+      fadeUp(document.querySelector('.welcome-ctas'), { y: 8, duration: 240, delay: 100, reduceMotion: state.reduceMotion });
       runAnimation(
         heroFrame,
         [

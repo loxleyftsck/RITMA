@@ -14,10 +14,14 @@ Retained intact in [public/assets/catalog.json](../public/assets/catalog.json):
 - **Empty States**: `empty-states/no-period-history.webp`, `empty-states/no-symptoms.webp`, `empty-states/no-insights.webp`, `empty-states/no-journal.webp`, `empty-states/empty-report.webp`
 - **AI Care Mascot**: `care/lumi.webp`, `care/lumi-wave.gif`, `care/lumi-thinking.gif`
 
-## Phase 02 Motion & Redesign Additions (3 new verified entries)
+## Animated 3D Pastel Illustration Additions & Refreshes
 
 | File relative to `public/assets/` | Dimensions | Format | Use | Alt text (EN) | Size | Production status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `editorial/register-portrait.webp` | 960 × 1280 | WebP | Registration split-screen editorial portrait | Frosted blush carafe, ivory vessel, and a single peony resting on warm sunlit linen | 56.2 KiB (57,498 B) | Generated · WebP optimized & integrated |
+| `editorial/welcome-portrait.webp` | 960 × 1200 | WebP | Welcome screen hero illustration | A smiling animated character sitting on a pastel blush cloud cradling her glowing cream mood companion | 32.4 KiB (33,144 B) | ImageGen 3D pastel · WebP optimized & integrated |
+| `editorial/hero-fabric.webp` | 1440 × 960 | WebP | Sign-in split-screen animated illustration | An animated character leaning beside a glowing pastel crescent moon and her tiny smiling blush mood companion | 85.3 KiB (87,388 B) | ImageGen 3D pastel · WebP optimized & integrated |
+| `editorial/register-portrait.webp` | 960 × 1280 | WebP | Registration split-screen animated illustration | A smiling animated character hugging a pastel pink heart cushion alongside her glowing cream mood companion | 64.7 KiB (66,264 B) | ImageGen 3D pastel · WebP optimized & integrated |
+| `onboarding/self-care.webp` | 768 × 768 | WebP | Onboarding tracking setup illustration | A smiling cream-blush mood spirit companion resting on a rose silk cushion with pastel crescent and heart charms | 11.1 KiB (11,352 B) | ImageGen 3D pastel · WebP optimized & integrated |
+| `wellness/self-care.webp` | 1050 × 700 | WebP | Self-care article banner | A pastel teacup with gentle steam beside a sleeping blush companion, pillow, and pink rose sprig | 28.6 KiB (29,282 B) | ImageGen 3D pastel · WebP optimized & integrated |
 | `editorial/ambient-petals.webp` | 900 × 900 | WebP | Welcome ambient translucent petal & chiffon depth motif | `""` (decorative) | 12.7 KiB (12,954 B) | Generated · WebP optimized & integrated |
 | `editorial/log-success.svg` | 128 × 128 | SVG | Account creation confirmation & health log success badge | Confirmed botanical leaf and check emblem | 485 B | Vector-authored & integrated |

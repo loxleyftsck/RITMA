@@ -16,3 +16,9 @@
 - `src/app.js` — Integrated centralized motion choreography, parallax + reveal disposal, route cross-fades, wheel step jumping (`onboard-step`), password visibility toggle (`toggle-password`), real-time password strength evaluation, inline auth field validation, button loading/success states, tone-aware `#toast`, animated top-layer `<dialog>` dismissal fallback, fixed `symptomModal()` `new Date()` bug, and clean desktop supporting nav active state.
 - `src/styles.css` — Added `--motion-*` & `--ease-*` tokens, compositor animations with strict `prefers-reduced-motion` + `:root.reduce-motion` fallbacks, interactive cycle wheel styles, password toggle/strength styling, `@starting-style` modal enter/exit styles, error/success toast styles, short-laptop responsive adjustments, and `#/report` + mobile responsive fixes.
 - `docs/ASSET_GENERATION_PLAN.md`, `docs/ASSET_MANIFEST.md`, `docs/QA_REPORT.md`.
+
+## 3D Clay-Pastel Illustration & Mobile Card Refresh
+- Replaced realistic portraits and hand photography in `editorial/welcome-portrait.webp`, `editorial/hero-fabric.webp`, `editorial/register-portrait.webp`, `onboarding/self-care.webp`, and `wellness/self-care.webp` with unified 3D soft-clay pastel character and mood-companion illustrations.
+- Redesigned mobile `#/welcome` (`<= 670px`) to feature the bright animated character in the upper hero card rising into a rounded ivory sheet with plum `brand/logo-primary.svg`, high-contrast dark ink typography, and centered compact `EN`/`ID` pills.
+- Added hormone-to-mood cue pills (`.phase-mood-cue`) on all 4 Onboarding cycle steps connecting hormone shifts clearly to mood and energy feelings.
+- Refined `fadeUp()` and `fadeThrough()` in `src/motion.js` so animated entrances never start at hidden `opacity: 0`.

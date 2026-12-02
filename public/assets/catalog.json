@@ -133,14 +133,14 @@
     "width": 1440,
     "height": 960,
     "format": "webp",
-    "alt": "A woman in profile surrounded by flowing translucent blush fabric",
-    "usage": "Main editorial hero",
+    "alt": "An animated character leaning beside a glowing pastel crescent moon and her tiny smiling blush mood companion",
+    "usage": "Sign-in split-screen animated illustration",
     "focalPoint": [
-      0.74,
-      0.39
+      0.5,
+      0.48
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "editorial/welcome-portrait",
@@ -148,14 +148,14 @@
     "width": 960,
     "height": 1200,
     "format": "webp",
-    "alt": "A woman framed by translucent pink chiffon in soft window light",
-    "usage": "Welcome screen",
+    "alt": "A smiling animated character sitting on a pastel blush cloud cradling her glowing cream mood companion",
+    "usage": "Welcome screen hero illustration",
     "focalPoint": [
-      0.54,
-      0.34
+      0.5,
+      0.54
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "editorial/floral-study",
@@ -253,14 +253,14 @@
     "width": 768,
     "height": 768,
     "format": "webp",
-    "alt": "Two sculpted hands cupping a pale pink petal",
-    "usage": "Onboarding step 4",
+    "alt": "A smiling cream-blush mood spirit companion resting on a rose silk cushion with pastel crescent and heart charms",
+    "usage": "Onboarding tracking setup illustration",
     "focalPoint": [
       0.5,
       0.5
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "cycle/menstrual",
@@ -388,14 +388,14 @@
     "width": 1050,
     "height": 700,
     "format": "webp",
-    "alt": "An adult hand resting on folded blush linen",
+    "alt": "A pastel teacup with gentle steam beside a sleeping blush companion, pillow, and pink rose sprig",
     "usage": "Self-care article",
     "focalPoint": [
       0.5,
-      0.5
+      0.52
     ],
     "transparency": false,
-    "status": "Ready for review"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "wellness/education",
@@ -643,14 +643,14 @@
     "width": 960,
     "height": 1280,
     "format": "webp",
-    "alt": "Frosted blush carafe, ivory vessel, and a single peony resting on warm sunlit linen",
-    "usage": "Registration split-screen editorial portrait",
+    "alt": "A smiling animated character hugging a pastel pink heart cushion alongside her glowing cream mood companion",
+    "usage": "Registration split-screen animated illustration",
     "focalPoint": [
       0.5,
-      0.58
+      0.46
     ],
     "transparency": false,
-    "status": "ImageGen · optimized and integrated locally"
+    "status": "ImageGen 3D pastel · integrated locally"
   },
   {
     "id": "editorial/ambient-petals",

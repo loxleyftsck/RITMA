@@ -57,10 +57,10 @@ export const medCategories = [
 ];
 export const presetTags = ['Caffeine', 'Workout', 'Travel', 'Alcohol', 'Stressful day', 'Well hydrated'];
 const steps = [
-  ['menstrual', 'Menstrual', 'Meet your rhythm.', 'Track bleeding days and personal context in one calm space. Every cycle moves at its own pace, regular or changing.'],
-  ['follicular', 'Follicular', 'Make room for how you feel.', 'Check in with mood, energy, and rest across changing weeks, without assuming a fixed monthly schedule.'],
-  ['ovulatory', 'Ovulatory', 'Reflect on your own patterns.', 'Explore body signals and observations over time. LUNARA never assumes ovulation occurs on a set calendar day.'],
-  ['luteal', 'Luteal', 'Move at your own pace.', 'Choose what you want to record, adjust or pause anytime, and keep your health records private on this device.'],
+  ['menstrual', 'Menstrual', 'Meet your rhythm.', 'Track bleeding days and personal context in one calm space. Every cycle moves at its own pace, regular or changing.', 'Hormone reset · Rest & gentle care'],
+  ['follicular', 'Follicular', 'Make room for how you feel.', 'Check in with mood, energy, and rest across changing weeks, without assuming a fixed monthly schedule.', 'Rising estrogen · Fresh energy & clarity'],
+  ['ovulatory', 'Ovulatory', 'Reflect on your own patterns.', 'Explore body signals and observations over time. LUNARA never assumes ovulation occurs on a set calendar day.', 'Peak shift · Social & expressive mood'],
+  ['luteal', 'Luteal', 'Move at your own pace.', 'Choose what you want to record, adjust or pause anytime, and keep your health records private on this device.', 'Progesterone wave · Cozy wind-down & self-kindness'],
 ];
 
 export function routeFromHash(hash) {
@@ -155,7 +155,7 @@ function welcome(image, state) {
       <div class="welcome-brand">${image('brand/logo-primary', { className: 'welcome-logo', eager: true })}</div>
       <div class="welcome-message">
         <h1 id="page-title" tabindex="-1"><span class="headline-line">${t('Understand your body.', lang)}</span> <span class="headline-line">${t('Own your rhythm.', lang)}</span></h1>
-        ${image('brand/logo-dark', { className: 'welcome-mobile-logo', eager: true })}
+        ${image('brand/logo-primary', { className: 'welcome-mobile-logo', eager: true })}
         <p class="welcome-lead">${t('A space for cycle awareness, check-ins and everyday care.', lang)}</p>
         <div class="actions welcome-ctas">${link('onboarding', t('Get started', lang), { style: 'primary', glyph: 'right' })}${link('login', t('Sign in', lang), { style: 'secondary' })}</div>
         <div class="actions welcome-lang" role="group" aria-label="Language"><button type="button" class="action ${lang === 'en' ? 'primary' : 'secondary'}" data-action="set-language" data-language="en">EN</button><button type="button" class="action ${lang === 'id' ? 'primary' : 'secondary'}" data-action="set-language" data-language="id">ID</button></div>
@@ -240,7 +240,7 @@ function onboarding(image, state) {
     <div class="actions">${link('privacy', 'Privacy & data')}${button('logout', 'Sign out', { style: 'text' })}</div>
   </section></div>`;
   const step = Math.min(state.step, steps.length - 1);
-  const [phaseId, phaseName, title, copy] = steps[step];
+  const [phaseId, phaseName, title, copy, moodCue] = steps[step];
   const quadrantPaths = [
     'M 180 32 A 148 148 0 0 1 328 180',
     'M 328 180 A 148 148 0 0 1 180 328',
@@ -272,6 +272,7 @@ function onboarding(image, state) {
       <div class="onboarding-progress" aria-hidden="true">
         <div class="onboarding-progress-track"><div class="onboarding-progress-fill" style="--progress:${(step + 1) / steps.length}"></div></div>
       </div>
+      <p class="phase-mood-cue">${moodCue}</p>
       ${heading(title, copy)}
       <div class="step-dots" aria-hidden="true">${steps.map((_,index) => `<span class="${index === step ? 'current' : ''}"></span>`).join('')}</div>
       <div class="actions onboarding-actions">${button('onboard-next', 'Continue', { glyph: 'right' })}

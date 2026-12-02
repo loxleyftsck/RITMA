@@ -73,6 +73,7 @@ test('Onboarding renders connected 4-phase interactive cycle wheel without fixed
   }
   const ovulatory = renderScreen(routeFromHash('#/onboarding'), image, { ...preview, step: 2 });
   assert.match(ovulatory, /never assumes ovulation occurs on a set calendar day/i);
+  assert.match(ovulatory, /class="phase-mood-cue">Peak shift/);
 });
 
 test('Registration and recovery use distinct artwork and include password toggle, strength meter, and validation hooks', () => {

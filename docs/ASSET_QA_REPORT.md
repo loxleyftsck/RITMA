@@ -1,20 +1,23 @@
-# LUNARA Asset QA Report (Phase 02)
+# LUNARA Asset QA Report (Phase 02 + Animated 3D Pastel Refresh)
 
 ## Summary
-Audited all 46 existing entries in `public/assets/catalog.json` and produced 3 new verified assets to eliminate auth-screen duplication, support subtle ambient depth on Welcome, and reinforce confirmation feedback during account creation and logging.
+Audited `public/assets/catalog.json` (49 entries total) and replaced all realistic human/hand photography across Welcome, Login, Registration, Setup, and Wellness Self-Care with cohesive **3D soft-clay pastel animated character illustrations** connecting cycle/hormone awareness cleanly to mood and emotional well-being under the **LUNARA** brand.
 
 ## Verification Checklist
-1. **Register Split Portrait (`editorial/register-portrait.webp`)**:
-   - Dimensions: `960 × 1280` (3:4 portrait), File size: `57,498` bytes (~56.2 KiB).
-   - Visual inspection: Frosted blush fluted glass carafe, matte ivory vessel, and single soft peony on sunlit linen against warm plaster; clean upper negative space; zero text or watermarks.
-   - Focal point `[0.5, 0.58]` keeps objects centered cleanly across tall desktop splits and compact mobile headers.
-2. **Ambient Chiffon & Petals (`editorial/ambient-petals.webp`)**:
-   - Dimensions: `900 × 900` (1:1), File size: `12,954` bytes (~12.7 KiB).
-   - Visual inspection: Delicate translucent blush-rose ribbon and three drifting petals on clean pale blush-ivory ground; zero faces, artifacts, or watermarks.
-   - Configured as decorative (`alt=""`, `aria-hidden` / `decorative: true`) with `mix-blend-mode: multiply` and gated motion so it enhances depth without distracting from headline legibility.
-3. **Success Confirmation Mark (`editorial/log-success.svg`)**:
-   - ViewBox `0 0 128 128`, crisp scalable vector using exact CSS palette hexes (`#FFE6F0`, `#F7B9D4`, `#EDF6F0`, `#285B48`, `#98345E`).
-4. **Catalog & Route Integrity**:
-   - Every new ID is registered in `public/assets/catalog.json`.
-   - `welcome` uses `editorial/welcome-portrait.webp` + `editorial/ambient-petals.webp`, `login` uses `editorial/hero-fabric.webp`, `register` uses `editorial/register-portrait.webp`, `recovery` uses `backgrounds/blush-mauve-veil.webp`, eliminating repetition across entry routes.
-   - `onboarding` steps 0–3 couple directly with `cycle/menstrual.webp`, `cycle/follicular.webp`, `cycle/ovulatory.webp`, and `cycle/luteal.webp`.
+1. **Welcome Hero Character (`editorial/welcome-portrait.webp`)**:
+   - Dimensions: `960 × 1200` (4:5), Size: `33,144` bytes (~32.4 KiB).
+   - Visual inspection: Smiling young woman in knit mauve sweater on a soft blush cloud cradling her glowing cream mood companion surrounded by floating pastel petals and tiny hearts; generous top headroom; zero text or watermarks.
+2. **Sign-In Scene (`editorial/hero-fabric.webp`)**:
+   - Dimensions: `1440 × 960` (3:2), Size: `87,388` bytes (~85.3 KiB, satisfies static server >50 KiB test).
+   - Visual inspection: Matching animated character resting beside a glowing lavender crescent moon and floating crystal orb with her smiling mood companion and pastel ribbons; zero text or watermarks.
+3. **Registration Character Portrait (`editorial/register-portrait.webp`)**:
+   - Dimensions: `960 × 1280` (3:4), Size: `66,264` bytes (~64.7 KiB).
+   - Visual inspection: Cohesive animated character hugging a plush pink heart cushion alongside her smiling spirit companion; clean ivory-blush top space; zero text or watermarks.
+4. **Onboarding Setup Illustration (`onboarding/self-care.webp`)**:
+   - Dimensions: `768 × 768` (1:1), Size: `11,352` bytes (~11.1 KiB).
+   - Visual inspection: Glowing mood spirit companion on a rose silk cushion with floating pastel moon, flower bud, and heart charms; zero text or watermarks.
+5. **Wellness Self-Care Scene (`wellness/self-care.webp`)**:
+   - Dimensions: `1050 × 700` (3:2), Size: `29,282` bytes (~28.6 KiB).
+   - Visual inspection: Steaming pastel ceramic teacup, stitched lavender pillow, rose sprig, and sleeping cream companion in sunlit window light; replaces earlier hand photo.
+6. **Ambient Petals & Success Emblem**:
+   - `editorial/ambient-petals.webp` (`900 × 900`, `12,954 B`) and `editorial/log-success.svg` (`128 × 128`, `485 B`) remain integrated and verified.
