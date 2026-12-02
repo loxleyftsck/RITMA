@@ -31,3 +31,7 @@
 ## Typography System Upgrade (`Fraunces` + `Plus Jakarta Sans`)
 - Bundled local SIL OFL variable `.woff2` files (`fraunces-latin.woff2` with `SOFT=100, WONK=0` and `plus-jakarta-sans-latin.woff2`) in `public/assets/fonts/` and removed legacy `Literata` and `Be Vietnam Pro` files.
 - Updated `index.html`, `src/styles.css`, and `test/screens.test.js` with font preloads, `@font-face` rules, tabular numerals across calendar/chart/report metrics, and Practical Typography article measure (`65ch`, line-height `1.65`).
+
+## Cute Pastel Bento Today Dashboard (`#/home`)
+- Rebalanced `#/home` into paired `.home-col--left` and `.home-col--right` columns eliminating the vertical void beneath `Your cycle` while keeping responsive mobile unwrap (`display: contents`) and `1..6` card ordering.
+- Unified `Daily check-in` into a single 5-column pastel mood squircle row, styled greeting in Fraunces (`SOFT=100`) under `.home-date-pill`, added `.cycle-phase-pill`, paired a dynamic 3D phase companion avatar inside `Daily insight`, framed Lumi in `.care-avatar-halo`, and matched the 2×2 `Daily logs` tiles with pastel `.today-log-badge` medallions.
