@@ -1,8 +1,12 @@
 import { button, empty, escapeHtml, field, fieldGroup, heading, icon, link, passwordField } from './components.js';
+import { CYCLE_SYNC_PHASES, getCycleSyncPlan, resolveSyncPhase } from './cycle-sync-data.js';
 import { languageOf, t } from './i18n.js';
+import { moodAssetSlug, normalizeSpiritMood, renderLumiRig, renderMoodCompanion, renderSpiritRig } from './mood-companion.js';
+import { getSymptomMeta, renderSymptomIcon, renderSymptomPreview } from './symptom-visuals.js';
 import { pregnancyChecklist } from './pregnancy-data.js';
 import { buildReport, defaultReportRange, reportSections } from './report-data.js';
 import { articles, categories, findArticles } from './wellness-data.js';
+import { renderWellnessRatingCard } from './wellness-ratings.js';
 
 export const primaryNav = [
   ['home', 'Home', 'home'], ['cycle', 'Cycle', 'cycle'], ['insights', 'Insights', 'insights'],
@@ -319,13 +323,14 @@ const moodValidations = {
   Low: 'Sending warmth. Small steps are enough today.',
 };
 
-function phaseCompanionAsset(analysis) {
-  if (analysis?.cycle?.phaseToday === 'recorded-menstrual-day') return 'cycle/menstrual';
+function phaseCompanionAsset(analysis, { live = false } = {}) {
+  const suffix = live ? '-live' : '';
+  if (analysis?.cycle?.phaseToday === 'recorded-menstrual-day') return `cycle/menstrual${suffix}`;
   const est = analysis?.cycle?.estimatedPhase?.phase;
-  if (est === 'menstrual') return 'cycle/menstrual';
-  if (est === 'follicular') return 'cycle/follicular';
-  if (est === 'fertile') return 'cycle/ovulatory';
-  if (est === 'luteal') return 'cycle/luteal';
+  if (est === 'menstrual') return `cycle/menstrual${suffix}`;
+  if (est === 'follicular') return `cycle/follicular${suffix}`;
+  if (est === 'fertile') return `cycle/ovulatory${suffix}`;
+  if (est === 'luteal') return `cycle/luteal${suffix}`;
   return 'onboarding/self-care';
 }
 
@@ -341,7 +346,7 @@ function cycleAtAGlance(image, state, today, paused) {
   const progress = elapsed ? Math.min(1, Math.max(0.06, elapsed / cycleLen)) : 0;
   const dashOffset = (circumference * (1 - progress)).toFixed(2);
   const periodAction = !latest ? t('Log first period', lang) : latest.end === null || latest.end >= today ? t('Edit period', lang) : t('Log period', lang);
-  const companionId = paused ? 'onboarding/self-care' : phaseCompanionAsset(state.analysis);
+  const companionId = paused ? 'onboarding/self-care' : phaseCompanionAsset(state.analysis, { live: !state.reduceMotion });
   const whisper = elapsed && !paused ? t(phaseWhispers[phaseTheme], lang) : '';
   return `<section class="surface cycle-glance" data-phase="${phaseTheme}" aria-labelledby="today-cycle">
     <div class="section-top"><h2 id="today-cycle">${t('Your cycle', lang)}</h2>${link('cycle', t('Calendar', lang), { glyph:'chevron' })}</div>
@@ -350,9 +355,9 @@ function cycleAtAGlance(image, state, today, paused) {
         ${image('editorial/chiffon-orbit', { className:'cycle-orbit', eager:true, decorative:true })}
         <svg class="cycle-progress-svg" viewBox="0 0 100 100" aria-hidden="true">
           <circle class="cycle-ring-track" cx="50" cy="50" r="44" />
-          ${elapsed ? `<circle class="cycle-ring-fill" cx="50" cy="50" r="44" stroke-dasharray="${circumference}" stroke-dashoffset="${dashOffset}" />` : ''}
+          ${elapsed ? `<circle class="cycle-ring-fill" cx="50" cy="50" r="44" stroke-dasharray="${circumference}" stroke-dashoffset="${dashOffset}" data-ring-target="${dashOffset}" data-ring-circumference="${circumference}" />` : ''}
         </svg>
-        <div class="cycle-companion-medallion">${image(companionId, { className:'cycle-companion-art', eager:true, decorative:true })}</div>
+        <button type="button" class="cycle-companion-medallion" data-action="tap-phase-spirit" aria-label="${escapeHtml(t('Celebrate current phase', lang))}">${image(companionId, { className:'cycle-companion-art', eager:true, decorative:true })}</button>
       </div>
       <div class="cycle-hero-info">
         <div class="cycle-dial"><div>${elapsed ? `<span>${t('Day', lang)}</span><strong>${elapsed}</strong>` : icon('cycle')}</div></div>
@@ -368,19 +373,28 @@ function cycleAtAGlance(image, state, today, paused) {
   </section>`;
 }
 
-function moodChoices(image, selected, disabled = false, lang = 'en') {
-  return moods.map(value => `<button type="button" class="choice" data-mood="${value}" aria-pressed="${selected === value}"${disabled ? ' disabled' : ''}><span class="choice-icon">${image('mood/' + value.toLowerCase(), { eager:true, decorative:true })}</span><span>${t(value, lang)}</span></button>`).join('');
+function moodChoices(image, selected, disabled = false, lang = 'en', { liveSelected = false } = {}) {
+  return moods.map(value => {
+    const iconHtml = (liveSelected && selected === value)
+      ? renderSpiritRig(image, value, { reduceMotion: false, size: 'mini' })
+      : image('mood/' + value.toLowerCase(), { eager:true, decorative:true });
+    return `<button type="button" class="choice" data-mood="${value}" aria-pressed="${selected === value}"${disabled ? ' disabled' : ''}><span class="choice-icon">${iconHtml}</span><span>${t(value, lang)}</span></button>`;
+  }).join('');
 }
 
-export function moodPortrait(image, selected, lang = 'en') {
-  const mood = moods.includes(selected) ? selected : '';
-  const portrait = mood ? image('mood/' + mood.toLowerCase(), { eager:true, decorative:true }) : icon('heart');
-  return `<div class="mood-portrait-art">${portrait}</div><p>${mood ? t(mood, lang) : t('Choose a mood', lang)}</p>`;
+export function moodPortrait(image, selected, lang = 'en', { latestMood = '', reduceMotion = false, animate = false } = {}) {
+  return renderMoodCompanion(image, selected, { lang, latestMood, reduceMotion, animate });
 }
 
 export function symptomForm({ today, time, quick = false, selectedDate = today, lang = 'en' }) {
   const picker = (name, label, values) => {
     if (!quick) return `<label class="field"><span>${t(label, lang)}</span><select name="${name}" required>${values.map(value => `<option value="${value}">${escapeHtml(t(value, lang))}</option>`).join('')}</select></label>`;
+    if (name === 'name') {
+      return `<fieldset class="quick-symptom-options quick-symptom-options--visual"><legend>${t(label, lang)}</legend><div>${values.map(value => {
+        const meta = getSymptomMeta(value);
+        return `<label><input type="radio" name="${name}" value="${value}" required><span class="symptom-tile"><i class="symptom-icon-badge" data-tone="${meta.tone}" aria-hidden="true">${renderSymptomIcon(value)}</i><b>${escapeHtml(t(value, lang))}</b></span></label>`;
+      }).join('')}</div></fieldset>`;
+    }
     return `<fieldset class="quick-symptom-options"><legend>${t(label, lang)}</legend><div>${values.map(value =>
       `<label><input type="radio" name="${name}" value="${value}" required><span>${escapeHtml(t(value, lang))}</span></label>`).join('')}</div></fieldset>`;
   };
@@ -389,6 +403,7 @@ export function symptomForm({ today, time, quick = false, selectedDate = today, 
     ${field(t('Time', lang), 'time', 'time', `value="${time}" required`)}
   </div>`;
   return `<form data-form="symptom" class="form-stack${quick ? ' quick-symptom' : ''}">
+    <div class="symptom-preview-stage" data-symptom-preview aria-live="polite">${renderSymptomPreview(quick ? '' : symptoms[0], lang)}</div>
     ${picker('name', 'Symptom', symptoms)}
     <div data-custom-symptom hidden>${field(t('Custom symptom', lang), 'custom', 'text', 'maxlength="60" disabled')}</div>
     ${picker('severity', 'Severity', ['Mild','Moderate','Severe'])}
@@ -406,8 +421,9 @@ export function renderTodayWeek(image, state, today) {
   const weekday = new Intl.DateTimeFormat(lang === 'id' ? 'id' : 'en', { weekday:'short', timeZone:'UTC' });
   const dayButtons = [...days.values()].map(day => {
     const active = day === selected;
+    const moodSlug = moodAssetSlug(day.mood?.mood);
     const markers = [
-      day.mood && ['Mood', moods.includes(day.mood.mood) ? image('mood/' + day.mood.mood.toLowerCase(), { decorative:true }) : icon(insightFilters.mood.icon)],
+      day.mood && ['Mood', moodSlug ? image('mood/' + moodSlug, { decorative:true }) : icon(insightFilters.mood.icon)],
       day.symptoms.length && ['Symptoms', icon(insightFilters.symptoms.icon)],
       day.sleep && ['Sleep', icon(insightFilters.sleep.icon)],
     ].filter(Boolean);
@@ -429,6 +445,42 @@ export function renderTodayWeek(image, state, today) {
 }
 
 const cycleQuestion = 'What do cycle phases mean?';
+
+function renderCycleSyncCard(state, today, paused, lang) {
+  if (paused) return '';
+  const syncPhase = resolveSyncPhase(state.analysis, state.account, paused);
+  const plan = getCycleSyncPlan(syncPhase, lang);
+  const activeTab = ['nutrition', 'movement', 'focus'].includes(state.syncTab) ? state.syncTab : 'nutrition';
+  const activePillar = plan.pillars[activeTab];
+  const doneToday = Boolean(state.syncDoneDate === today);
+  const tabs = ['nutrition', 'movement', 'focus'].map(tabId => {
+    const pillar = plan.pillars[tabId];
+    const selected = tabId === activeTab;
+    return `<button type="button" class="sync-tab" role="tab" id="sync-tab-${tabId}" aria-selected="${selected}" aria-controls="sync-panel" data-action="sync-tab" data-sync-tab="${tabId}">${icon(pillar.icon)}<span>${escapeHtml(pillar.label)}</span></button>`;
+  }).join('');
+  return `<section class="surface cycle-sync-card" data-cycle-sync data-phase="${syncPhase}" aria-labelledby="cycle-sync-title">
+    <div class="section-top"><h2 id="cycle-sync-title">${t('Today’s Cycle Sync', lang)}</h2><span class="care-kind-pill">${escapeHtml(plan.energyBadge)}</span></div>
+    <p class="sync-summary">${escapeHtml(plan.summary)}</p>
+    <div class="sync-tabs" role="tablist" aria-label="${escapeHtml(t('Cycle syncing', lang))}">${tabs}</div>
+    <div class="sync-panel" id="sync-panel" role="tabpanel" aria-labelledby="sync-tab-${activeTab}" data-tone="${activePillar.tone}">
+      <h3>${escapeHtml(activePillar.headline)}</h3>
+      <ul class="sync-items">${activePillar.items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+      <p class="sync-tip">${escapeHtml(activePillar.tip)}</p>
+    </div>
+    <div class="sync-ritual${doneToday ? ' is-done' : ''}">
+      <div class="sync-ritual-copy">
+        <span class="sync-ritual-label">${t('Daily micro-ritual', lang)}</span>
+        <strong>${escapeHtml(plan.microAction.label)}</strong>
+        <p>${escapeHtml(plan.microAction.detail)}</p>
+      </div>
+      <button type="button" class="action ${doneToday ? 'primary' : 'secondary'}" data-action="toggle-sync-done" aria-pressed="${doneToday}">${doneToday ? `${icon('check')}<span>${t('Done today', lang)}</span>` : `<span>${t('Mark done', lang)}</span>`}</button>
+    </div>
+    <div class="actions sync-footer-actions">
+      <a class="action secondary" href="#/wellness?tab=cycle-sync">${t('Explore all 4 phases', lang)}</a>
+      <a class="action text" href="#/companion?prompt=cycle-sync">${t('Ask Lumi about today’s rhythm', lang)}</a>
+    </div>
+  </section>`;
+}
 
 function home(image, state) {
   const lang = languageOf(state);
@@ -472,11 +524,12 @@ function home(image, state) {
             </div>
           </div>
         </section>`}
-        <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}"><span class="care-avatar-halo">${image('care/lumi', { decorative:true })}</span><div><div class="care-title-row"><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><span class="care-badge">AI Care</span></div><p>${paused ? t('Read your previous conversations.', lang) : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
+        ${renderCycleSyncCard(state, today, paused, lang)}
+        <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}"><span class="care-avatar-halo">${renderLumiRig(image, { className:'care-avatar-mini', decorative:true, mode:'idle', reduceMotion: state.reduceMotion })}</span><div><div class="care-title-row"><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><span class="care-badge">AI Care</span></div><p>${paused ? t('Read your previous conversations.', lang) : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
       </div>
       <div class="home-col home-col--right">
         <section class="surface check-in"><div class="section-top"><h2>${t('Daily check-in', lang)}</h2>${link('mood', t(paused ? 'View mood history' : 'Mood details', lang), { glyph:'chevron' })}</div>
-          <div class="choice-grid">${moodChoices(image, state.mood, paused, lang)}</div>
+          <div class="choice-grid">${moodChoices(image, state.mood, paused, lang, { liveSelected: !state.reduceMotion })}</div>
           <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(t(checkIn.mood, lang))} ${t('logged', lang)}</span>${checkIn.energy == null ? '' : `<span class="today-energy">${t('Energy', lang)} ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">${t('Stress', lang)} ${checkIn.stress}/5</span>`}${moodValidations[checkIn.mood] ? `<p class="mood-validation">${escapeHtml(t(moodValidations[checkIn.mood], lang))}</p>` : ''}` : ''}</div>
         </section>
         ${renderTodayWeek(image, state, today)}
@@ -545,7 +598,7 @@ function renderDayInspector(image, state, context) {
     rows.push(`<div class="inspector-row"><dt>${t('Cycle', lang)}</dt><dd>${escapeHtml(info.subtitle)} · <span class="inspector-estimate-badge">${t('Estimate', lang)}</span></dd></div>`);
   }
   if (moodEntry) {
-    const moodSlug = moods.includes(moodEntry.mood) ? moodEntry.mood.toLowerCase() : '';
+    const moodSlug = moodAssetSlug(moodEntry.mood);
     const miniMood = moodSlug ? image('mood/' + moodSlug, { className: 'inspector-mood-art', decorative: true }) : '';
     const metrics = [
       moodEntry.energy != null ? `${t('Energy', lang)} ${moodEntry.energy}/5` : '',
@@ -685,18 +738,19 @@ function cycle(image, state) {
     const daySymptoms = symptomsByDate.get(date) ?? [];
     const sleepEntry = sleepByDate.get(date);
     const fertilityEntry = fertilityByDate.get(date);
-    const validMood = moodEntry && moods.includes(moodEntry.mood) ? moodEntry.mood : '';
+    const validMood = moodEntry?.mood ?? '';
+    const validMoodSlug = moodAssetSlug(validMood);
 
     let marks = '';
     if (layer === 'mood') {
-      if (validMood) {
-        marks = `<span class="cal-signals cal-signals--mood" aria-hidden="true">${image('mood/' + validMood.toLowerCase(), { className: 'cal-mood-mini cal-mood-mini--focus', decorative: true })}</span>`;
+      if (validMoodSlug) {
+        marks = `<span class="cal-signals cal-signals--mood" aria-hidden="true">${image('mood/' + validMoodSlug, { className: 'cal-mood-mini cal-mood-mini--focus', decorative: true })}</span>`;
       } else if (daySymptoms.length || sleepEntry || fertilityEntry) {
         marks = `<span class="cal-signals" aria-hidden="true">${daySymptoms.length ? '<i class="cal-dot cal-dot--symptom"></i>' : ''}${sleepEntry || fertilityEntry ? '<i class="cal-dot cal-dot--body"></i>' : ''}</span>`;
       }
     } else if (layer === 'all') {
       const bits = [];
-      if (validMood) bits.push(image('mood/' + validMood.toLowerCase(), { className: 'cal-mood-mini', decorative: true }));
+      if (validMoodSlug) bits.push(image('mood/' + validMoodSlug, { className: 'cal-mood-mini', decorative: true }));
       else if (kind === 'logged') bits.push('<span class="cal-period-dot"></span>');
       if (daySymptoms.length && bits.length < 3) bits.push('<i class="cal-dot cal-dot--symptom"></i>');
       if ((fertilityEntry || sleepEntry) && bits.length < 3) bits.push('<i class="cal-dot cal-dot--body"></i>');
@@ -783,28 +837,25 @@ function cycleDetail(image, query) {
     <div class="content-grid"><section class="surface detail-image">${image('cycle/' + slug)}</section><section class="surface prose"><h2>Your observations</h2><p>Use a check-in or symptom log to record how you feel. Phase timing can vary from cycle to cycle.</p>${link('symptoms', 'Open symptom tracker', { style: 'secondary', glyph: 'right' })}</section></div>`;
 }
 
-function levelPicker(label, fieldName, current, lang = 'en') {
-  const levels = [1, 2, 3, 4, 5];
-  return `<fieldset class="level-picker level-picker--${fieldName}"><legend>${label}</legend>
-    <div class="level-options">${levels.map(level => {
-      const endpoint = level === 1 ? ', Low' : level === 5 ? ', High' : '';
-      return `<label class="level-option"><input type="radio" name="${fieldName}" value="${level}" aria-label="${level} of 5${endpoint}" ${current === level ? 'checked' : ''}><span>${level}</span></label>`;
-    }).join('')}</div>
-    <div class="level-caption"><span>${t('Low', lang)}</span><label class="level-option level-empty"><input type="radio" name="${fieldName}" value="" ${current == null ? 'checked' : ''}><span>${t('Not logged', lang)}</span></label><span>${t('High', lang)}</span></div>
-  </fieldset>`;
+function levelPicker(_label, fieldName, current, lang = 'en') {
+  return renderWellnessRatingCard(fieldName, current, lang);
 }
 
 function mood(image, state) {
   const lang = languageOf(state);
   const today = dateKey(new Date());
   const current = state.moods.find(entry => entry.date === today);
+  const latestMood = state.mood || state.moods?.[0]?.mood || '';
+  const normalizedSpirit = normalizeSpiritMood(latestMood);
   const paused = state.account?.consent === false;
   return `${heading(t('Mood tracker', lang), t('Notice how today feels.', lang))}
-    <div class="content-grid"><section class="surface prose mood-card"><h2>${t('How are you feeling today?', lang)}</h2><div data-mood-hero class="mood-portrait">${moodPortrait(image, state.mood, lang)}</div><div class="choice-grid mood-choices">${moodChoices(image, state.mood, paused, lang)}</div>
+    <div class="content-grid"><section class="surface prose mood-card"><h2>${t('How are you feeling today?', lang)}</h2><div data-mood-hero class="mood-portrait">${moodPortrait(image, state.mood, lang, { latestMood, reduceMotion: state.reduceMotion })}</div><div class="choice-grid mood-choices">${moodChoices(image, normalizedSpirit, paused, lang)}</div>
     ${paused ? `<p class="analysis-note">${t('Tracking is paused.', lang)} You can still review your saved history.</p>${link('privacy','Manage tracking consent',{ glyph:'right' })}`
     : `<form class="form-stack mood-details" data-form="checkin">
-    ${levelPicker(t('Energy', lang), 'energy', current?.energy, lang)}
-    ${levelPicker(t('Stress', lang), 'stress', current?.stress, lang)}
+    <div class="wellness-glass-stage">
+      ${levelPicker(t('Energy', lang), 'energy', current?.energy, lang)}
+      ${levelPicker(t('Stress', lang), 'stress', current?.stress, lang)}
+    </div>
     <button class="action primary" type="submit">${t('Save check-in', lang)}</button></form>
     <form class="form-stack" data-form="journal"><label class="field"><span>${t('Journal entry', lang)}</span><textarea name="entry" rows="4" maxlength="500" required placeholder="${escapeHtml(t('What’s on your mind?', lang))}"></textarea></label><button class="action primary" type="submit">${t('Save entry', lang)}</button></form>`}</section>
     <div class="stack">${state.moods.length ? `<section class="surface prose"><h2>${t('Check-in history', lang)}</h2><ul class="entry-list">${state.moods.map(entry => `<li><strong>${entry.date}</strong> <span>${t(entry.mood, lang)}</span>${entry.energy === null ? '' : ` <span>${t('Energy', lang)} ${entry.energy}/5</span>`}${entry.stress === null ? '' : ` <span>${t('Stress', lang)} ${entry.stress}/5</span>`}</li>`).join('')}</ul></section>` : ''}
@@ -814,7 +865,7 @@ function mood(image, state) {
 function symptomScreen(image, state) {
   const lang = languageOf(state);
   return `${heading(t('Symptom tracker', lang), t('Keep track of how you feel physically.', lang), button('symptom-dialog', t('Log a symptom', lang), { glyph: 'plus' }))}
-    ${state.symptoms.length ? `<section class="surface prose"><h2>${t('Recent entries', lang)}</h2><ul class="entry-list">${state.symptoms.map(entry => `<li><strong>${escapeHtml(t(entry.name, lang))}</strong> <span>${escapeHtml(t(entry.severity, lang))}</span> <time>${entry.date} ${entry.time}</time></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-symptoms', t('No symptoms logged', lang), t('The symptoms you record appear here.', lang))}`;
+    ${state.symptoms.length ? `<section class="surface prose"><h2>${t('Recent entries', lang)}</h2><ul class="entry-list">${state.symptoms.map(entry => `<li class="symptom-entry-row"><span class="symptom-entry-main"><span class="symptom-entry-badge" data-tone="${getSymptomMeta(entry.name).tone}" aria-hidden="true">${renderSymptomIcon(entry.name)}</span><strong>${escapeHtml(t(entry.name, lang))}</strong> <span>${escapeHtml(t(entry.severity, lang))}</span></span> <time>${entry.date} ${entry.time}</time></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-symptoms', t('No symptoms logged', lang), t('The symptoms you record appear here.', lang))}`;
 }
 
 function sleep(image, state) {
@@ -1084,7 +1135,11 @@ const insightFilters = {
   }
 };
 
-export function careDraft(prompt) {
+export function careDraft(prompt, state = null) {
+  if (prompt === 'cycle-sync') {
+    const syncPhase = resolveSyncPhase(state?.analysis, state?.account, state?.account?.consent === false);
+    return getCycleSyncPlan(syncPhase, languageOf(state)).lumiQuestion;
+  }
   if (prompt === 'phase') return cycleQuestion;
   if (prompt === 'visit') return 'How can I prepare for a doctor visit?';
   const topic = prompt?.startsWith('insights-') ? prompt.slice(9) : '';
@@ -1558,16 +1613,16 @@ function companion(image, state, query) {
   const paused = state.account && !state.account.consent;
   const hasPhase = !paused && (state.analysis?.cycle?.loggedPeriods ?? 0) > 0 && state.analysis?.cycle?.phaseToday;
   const statusPills = `<div class="care-status-pills"><span class="care-trust-pill">${icon('shield')}<span>${t('Private · On-device', lang)}</span></span>${hasPhase ? `<span class="care-phase-badge">${escapeHtml(phaseLabel(state.analysis, lang))}</span>` : ''}</div>`;
-  const greetingButton = (className, decorative = false) => `<button class="care-mascot-button" type="button" data-action="wave-lumi" data-mascot-listening="/assets/care/lumi-listening.gif" data-mascot-thinking="/assets/care/lumi-thinking.gif" aria-label="Wave to Lumi">${image('care/lumi', { className, decorative, eager:true, motion:'care/lumi-wave' })}</button>`;
+  const greetingButton = (className, decorative = false) => `<button class="care-mascot-button" type="button" data-action="wave-lumi" data-mascot-listening="/assets/care/lumi-listening.gif" data-mascot-thinking="/assets/care/lumi-thinking.gif" aria-label="Wave to Lumi">${renderLumiRig(image, { className, decorative, mode:'idle', reduceMotion: state.reduceMotion, motion:'care/lumi-wave' })}</button>`;
   const title = `<header class="care-heading">${greetingButton('care-avatar', true)}<div><h1 id="page-title" tabindex="-1">AI Care</h1><p>${t('Lumi · Wellness companion', lang)}</p>${statusPills}</div>${care.turns?.length ? button('clear-care-dialog', t('Clear chat', lang), { style:'secondary' }) : ''}</header>`;
   if (care.status === 'error') return title + `<section class="surface prose"><p role="alert">The conversation could not load.</p>${button('reload-care', 'Try again', { style:'secondary' })}</section>`;
   if (care.status !== 'ready') return title + '<section class="surface prose"><p role="status">Loading conversation…</p></section>';
   const { turns, modelConfigured, language, pending } = care;
   const activeReplyLang = language ?? (lang === 'id' ? 'id' : 'en');
-  const draft = !pending ? careDraft(query.get('prompt')) : '';
-  const emblem = image('care/lumi', { className:'care-avatar', decorative:true });
-  const latestEmblem = image('care/lumi', { className:'care-avatar', decorative:true, motion:'care/lumi-wave' });
-  const waitingMascot = image('care/lumi', { className:'care-avatar', decorative:true, motion:'care/lumi-thinking' });
+  const draft = !pending ? careDraft(query.get('prompt'), state) : '';
+  const emblem = renderLumiRig(image, { className:'care-avatar', decorative:true, mode:'idle', reduceMotion: state.reduceMotion });
+  const latestEmblem = renderLumiRig(image, { className:'care-avatar', decorative:true, mode:'idle', reduceMotion: state.reduceMotion, motion:'care/lumi-wave' });
+  const waitingMascot = renderLumiRig(image, { className:'care-avatar', decorative:true, mode:'thinking', reduceMotion: state.reduceMotion, motion:'care/lumi-thinking' });
   const starterCards = visiblePromptIndices(state).map(i => {
     const meta = carePromptMeta[i];
     const promptTitle = lang === 'id' ? meta.idTitle : carePrompts[i][0];
@@ -1639,6 +1694,36 @@ function breathingWidget(lang = 'en') {
   </section>`;
 }
 
+function renderCycleSyncExplorer(state, lang = 'en') {
+  const paused = state.account?.consent === false;
+  const currentPhase = resolveSyncPhase(state.analysis, state.account, paused);
+  const selectedPhase = CYCLE_SYNC_PHASES.includes(state.syncExplorerPhase)
+    ? state.syncExplorerPhase
+    : (CYCLE_SYNC_PHASES.includes(currentPhase) ? currentPhase : 'menstrual');
+  const plan = getCycleSyncPlan(selectedPhase, lang);
+  const phaseButtons = CYCLE_SYNC_PHASES.map(phaseKey => {
+    const label = phaseMeta[phaseKey]?.label ?? phaseKey;
+    const pressed = phaseKey === selectedPhase;
+    return `<button type="button" class="action secondary sync-phase-pill" data-action="sync-phase" data-sync-phase="${phaseKey}" aria-pressed="${pressed}">${escapeHtml(t(label, lang))}</button>`;
+  }).join('');
+  const cards = ['nutrition', 'movement', 'focus'].map(id => {
+    const p = plan.pillars[id];
+    return `<article class="sync-pillar" data-tone="${p.tone}">
+      <div class="sync-pillar-head"><span class="care-prompt-icon care-prompt-icon--${p.tone}" aria-hidden="true">${icon(p.icon)}</span><span class="sync-pillar-kicker">${escapeHtml(p.label)}</span></div>
+      <h3>${escapeHtml(p.headline)}</h3>
+      <ul class="sync-items">${p.items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+      <p class="sync-tip">${escapeHtml(p.tip)}</p>
+    </article>`;
+  }).join('');
+  return `<section class="surface cycle-sync-explorer" id="cycle-sync-explorer" data-sync-explorer data-phase="${selectedPhase}" aria-labelledby="cycle-sync-explorer-title">
+    <div class="section-top"><h2 id="cycle-sync-explorer-title">${t('Cycle Syncing Guide', lang)}</h2>${selectedPhase === currentPhase ? `<span class="care-kind-pill">${t('Your current phase', lang)}</span>` : `<span class="care-kind-pill">${escapeHtml(plan.energyBadge)}</span>`}</div>
+    <p class="sync-summary">${t('Explore adaptive nutrition, movement, and energy rhythms across all four cycle phases.', lang)}</p>
+    <div class="sync-phase-pills" role="group" aria-label="${escapeHtml(t('Cycle syncing', lang))}">${phaseButtons}</div>
+    <div class="sync-bento-grid">${cards}</div>
+    <p class="analysis-note">${escapeHtml(plan.disclaimer)}</p>
+  </section>`;
+}
+
 function library(image, query, state) {
   const lang = languageOf(state);
   const filter = categories.includes(query.get('topic')) ? query.get('topic') : 'All';
@@ -1663,6 +1748,7 @@ function library(image, query, state) {
   const results = findArticles(filter, search);
   return `${heading(t('Wellness library', lang), t('Read about cycle health, nutrition, movement, and everyday care.', lang))}
     ${breathingWidget(lang)}
+    ${renderCycleSyncExplorer(state, lang)}
     <form data-form="library" class="library-search"><input type="hidden" name="topic" value="${filter}">
       ${field(t('Search articles', lang), 'search', 'search', `value="${escapeHtml(search)}" maxlength="120" placeholder="${escapeHtml(t('Try hormones or sleep', lang))}"`)}
       <button type="submit" class="action primary">${t('Search', lang)}</button>${search ? `<a class="action secondary" href="#/wellness${filter === 'All' ? '' : '?topic=' + encodeURIComponent(filter)}">${t('Clear search', lang)}</a>` : ''}

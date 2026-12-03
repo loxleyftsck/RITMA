@@ -11,7 +11,7 @@ const derive = promisify(scrypt);
 const sessionSeconds = 12 * 60 * 60;
 const idleMs = 30 * 60 * 1000;
 const authScrypt = { N:32768, r:8, p:3, maxmem:48 * 1024 * 1024 };
-const moods = ['Radiant', 'Calm', 'Tender', 'Tired', 'Low'];
+const moods = ['Happy', 'Calm', 'Sad', 'Anxious', 'Stressed', 'Irritated', 'Tired', 'Radiant', 'Tender', 'Low'];
 const symptoms = [
   'Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue',
   'Backache', 'Breast Tenderness', 'Nausea', 'Cravings', 'Spotting', 'Digestive Shift', 'Exercise', 'Discharge',

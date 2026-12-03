@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lunara-shell-v3';
+const CACHE_NAME = 'lunara-shell-v7';
 const SHELL_ASSETS = [
   '/',
   '/manifest.json',
@@ -8,8 +8,12 @@ const SHELL_ASSETS = [
   '/src/components.js',
   '/src/i18n.js',
   '/src/motion.js',
+  '/src/cycle-sync-data.js',
+  '/src/mood-companion.js',
+  '/src/symptom-visuals.js',
   '/src/report-data.js',
   '/src/wellness-data.js',
+  '/src/wellness-ratings.js',
   '/src/pregnancy-data.js',
   '/src/reminders.js',
   '/src/health-import.js',

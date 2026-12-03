@@ -7,8 +7,11 @@ import {
   observeReveals, runAnimation, staggerReveal, successState, toastEnter,
 } from './motion.js';
 import { reminderDue } from './reminders.js';
+import { normalizeSpiritMood, renderSpiritRig } from './mood-companion.js';
+import { renderSymptomPreview } from './symptom-visuals.js';
 import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
+import { getRatingFeedback } from './wellness-ratings.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -82,6 +85,17 @@ function setCamouflageStorage(active) {
   } catch {}
 }
 
+function savedSyncDoneDate() {
+  try { return localStorage.getItem('lunara-sync-done') ?? ''; } catch { return ''; }
+}
+
+function setSyncDoneDate(dateStr) {
+  try {
+    if (dateStr) localStorage.setItem('lunara-sync-done', dateStr);
+    else localStorage.removeItem('lunara-sync-done');
+  } catch {}
+}
+
 function applyAppearance() {
   const theme = validThemes.has(state.theme) ? state.theme : 'blush';
   document.documentElement.dataset.theme = theme;
@@ -98,6 +112,7 @@ function initialState() {
     month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', care: { status:'idle', language:'en' },
     report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
     language: savedLanguage(), theme: savedTheme(), discreet: savedDiscreet(), camouflage: savedCamouflage(),
+    syncTab: 'nutrition', syncExplorerPhase: null, syncDoneDate: savedSyncDoneDate(),
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, importPreview: null,
   };
 }
@@ -131,33 +146,32 @@ function playMotion(element, frames, duration) {
 let lumiIdleTimer = null;
 
 function setLumiMood(mode) {
+  const safeMode = motionAllowed() && ['idle', 'listening', 'thinking', 'wave'].includes(mode) ? mode : 'idle';
   const buttons = [...document.querySelectorAll('.care-heading .care-mascot-button, .care-empty:not([hidden]) .care-mascot-button')];
-  if (!buttons.length) return;
   for (const button of buttons) {
-    const img = button.querySelector('img');
-    if (!img) continue;
-    img.dataset.mascotStill ??= img.getAttribute('src');
-    if (mode === 'listening' && motionAllowed()) {
-      const listenSrc = button.dataset.mascotListening;
-      button.classList.add('is-listening');
-      button.classList.remove('is-thinking');
-      if (listenSrc && !img.getAttribute('src')?.startsWith(listenSrc)) {
-        img.src = `${listenSrc}?play=${++mascotPlayback}`;
-      }
-    } else if (mode === 'thinking' && motionAllowed()) {
-      const thinkSrc = button.dataset.mascotThinking;
-      button.classList.remove('is-listening');
-      button.classList.add('is-thinking');
-      if (thinkSrc) img.src = `${thinkSrc}?play=${++mascotPlayback}`;
-    } else if (mode === 'wave' && motionAllowed()) {
-      button.classList.remove('is-listening', 'is-thinking');
-      playMascot(img);
+    button.classList.toggle('is-listening', safeMode === 'listening');
+    button.classList.toggle('is-thinking', safeMode === 'thinking');
+    button.classList.toggle('is-waving', safeMode === 'wave');
+    const rig = button.querySelector('[data-lumi-rig]');
+    if (rig) {
+      rig.dataset.lumiMode = safeMode;
     } else {
-      button.classList.remove('is-listening', 'is-thinking');
-      if (img.dataset.mascotStill && img.getAttribute('src') !== img.dataset.mascotStill) {
-        img.src = img.dataset.mascotStill;
-      }
+      const img = button.querySelector('img');
+      if (!img) continue;
+      img.dataset.mascotStill ??= img.getAttribute('src');
+      if (safeMode === 'wave') playMascot(img);
     }
+  }
+  const latestRig = document.querySelector('#latest-answer')?.previousElementSibling?.closest('[data-lumi-rig]')
+    ?? document.querySelector('#latest-answer')?.previousElementSibling;
+  if (latestRig?.matches?.('[data-lumi-rig]')) {
+    latestRig.dataset.lumiMode = safeMode === 'wave' ? 'wave' : 'idle';
+  }
+  if (safeMode === 'wave') {
+    clearTimeout(lumiIdleTimer);
+    lumiIdleTimer = setTimeout(() => {
+      if (!state.care.pending) setLumiMood('idle');
+    }, 1450);
   }
 }
 
@@ -188,6 +202,47 @@ function reveal(element, { x = 0, y = 0, duration = 190 } = {}) {
     { opacity:.65, transform:`translate(${x}px,${y}px)` },
     { opacity:1, transform:'translate(0,0)' },
   ], duration);
+}
+
+function animateStrokeDraw(el, { duration = 540, fromOffset, toOffset = 0 } = {}) {
+  if (!el?.isConnected || !motionAllowed()) return;
+  const total = fromOffset ?? (typeof el.getTotalLength === 'function' ? el.getTotalLength() : 0);
+  if (!total) return;
+  if (fromOffset === undefined) {
+    playMotion(el, [
+      { strokeDasharray: String(total), strokeDashoffset: total },
+      { strokeDasharray: String(total), strokeDashoffset: toOffset },
+    ], duration);
+    return;
+  }
+  playMotion(el, [
+    { strokeDashoffset: fromOffset },
+    { strokeDashoffset: toOffset },
+  ], duration);
+}
+
+function burstCelebration(anchor, tone = 'blush') {
+  if (!motionAllowed() || !anchor?.isConnected || typeof anchor.getBoundingClientRect !== 'function') return;
+  const rect = anchor.getBoundingClientRect();
+  if (!rect.width && !rect.height) return;
+  const host = document.createElement('div');
+  host.className = 'celebration-burst';
+  host.dataset.tone = tone;
+  host.setAttribute('aria-hidden', 'true');
+  host.style.left = `${rect.left + rect.width / 2}px`;
+  host.style.top = `${rect.top + rect.height / 2}px`;
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4;
+    const dist = i % 2 === 0 ? 36 : 26;
+    const p = document.createElement('span');
+    p.className = 'celebration-particle';
+    p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+    p.style.setProperty('--dy', `${Math.sin(angle) * dist - 8}px`);
+    p.style.setProperty('--rot', `${i * 45}deg`);
+    host.appendChild(p);
+  }
+  document.body.appendChild(host);
+  setTimeout(() => host.remove(), 700);
 }
 
 function navigation(items, active, lang = 'en') {
@@ -235,7 +290,7 @@ function render(focusPage = false) {
     return;
   }
   const content = renderScreen(route, image, state);
-  const prompt = route.name === 'companion' && careDraft(route.query.get('prompt'));
+  const prompt = route.name === 'companion' && careDraft(route.query.get('prompt'), state);
   const active = relatives[route.name] ?? route.name;
   const desktopActive = ['report', 'wellness'].includes(route.name) ? '' : active;
   const standalonePrivacy = (route.name === 'privacy' && !state.account?.onboarded) || Boolean(partnerToken);
@@ -297,15 +352,28 @@ function render(focusPage = false) {
         reduceMotion: state.reduceMotion,
       });
     }
-    if (route.name === 'insights') revealInsightsCrescent();
+    if (route.name === 'insights') {
+      revealInsightsCrescent();
+      animateStrokeDraw(document.querySelector('.rhythm-line'), { duration: 540 });
+    }
     if (route.name === 'fertility') {
-      const chartLine = document.querySelector('.bbt-line');
-      if (chartLine) fadeThrough(chartLine, { duration: 360, reduceMotion: state.reduceMotion });
+      animateStrokeDraw(document.querySelector('.bbt-line'), { duration: 540 });
     }
     if (route.name === 'home') {
       fadeUp(document.querySelector('.cycle-estimate'), { y: 6, duration: 230, reduceMotion: state.reduceMotion });
+      const ringFill = document.querySelector('.cycle-ring-fill');
+      if (ringFill) {
+        animateStrokeDraw(ringFill, {
+          duration: 560,
+          fromOffset: Number(ringFill.dataset.ringCircumference || 276.46),
+          toOffset: Number(ringFill.dataset.ringTarget || 0),
+        });
+      }
     }
     if (route.name === 'companion' && !prompt) document.querySelector('#latest-answer')?.scrollIntoView({ block:'start' });
+    if (route.name === 'wellness' && route.query.get('tab') === 'cycle-sync') {
+      document.querySelector('#cycle-sync-explorer')?.scrollIntoView({ behavior: motionAllowed() ? 'smooth' : 'auto', block: 'start' });
+    }
   }
   const timeline = document.querySelector('.insight-timeline');
   if (timeline) timeline.scrollLeft = timeline.scrollWidth;
@@ -475,7 +543,7 @@ async function loadCare() {
   }
   const route = routeFromHash(location.hash);
   if (state.care === care && route.name === 'companion') {
-    const hasDraft = care.status === 'ready' && careDraft(route.query.get('prompt'));
+    const hasDraft = care.status === 'ready' && careDraft(route.query.get('prompt'), state);
     render();
     if (!hasDraft) document.querySelector('#latest-answer')?.scrollIntoView({ block:'start' });
   }
@@ -540,8 +608,8 @@ function shiftMonth(delta) {
   render();
   const action = delta < 0 ? 'month-back' : 'month-next';
   document.querySelector(`[data-action="${action}"]`)?.focus({ preventScroll:true });
-  reveal(document.querySelector('.calendar-grid'), { x:delta * 10, duration:210 });
-  reveal(document.querySelector('.calendar-title h2'), { x:delta * 5 });
+  reveal(document.querySelector('.calendar-grid'), { x:delta * 18, duration:240 });
+  reveal(document.querySelector('.calendar-title h2'), { x:delta * 8, duration: 200 });
 }
 
 const actions = {
@@ -574,8 +642,20 @@ const actions = {
     if (state.calendarLayer === nextLayer) return;
     state.calendarLayer = nextLayer;
     render();
-    document.querySelector(`[data-action="calendar-layer"][data-layer="${nextLayer}"]`)?.focus({ preventScroll: true });
+    const activePill = document.querySelector(`[data-action="calendar-layer"][data-layer="${nextLayer}"]`);
+    activePill?.focus({ preventScroll: true });
+    playMotion(activePill, [{ transform: 'scale(.94)' }, { transform: 'scale(1.05)', offset: 0.5 }, { transform: 'scale(1)' }], 220);
     fadeThrough(document.querySelector('.calendar-grid'), { duration: 170, reduceMotion: state.reduceMotion });
+  },
+  'tap-phase-spirit': control => {
+    playMotion(control, [
+      { transform: 'scale(1)' },
+      { transform: 'scale(1.12) translateY(-4px)', offset: 0.45 },
+      { transform: 'scale(1)' },
+    ], 380);
+    burstCelebration(control, 'blush');
+    const whisper = control.closest('.cycle-glance')?.querySelector('.cycle-whisper:last-of-type')?.textContent?.trim();
+    notify(whisper || t('One calm space for your cycle and everyday care.', languageOf(state)));
   },
   'period-dialog': () => periodModal(),
   'today-period-dialog': () => periodModal(undefined, dateKey(new Date())),
@@ -635,6 +715,28 @@ const actions = {
     notify(t(state.camouflage ? 'Camouflage enabled.' : 'Camouflage disabled.', languageOf(state)));
   },
   'toggle-breathing': control => toggleBreathing(control),
+  'sync-tab': control => {
+    const next = ['nutrition', 'movement', 'focus'].includes(control.dataset.syncTab) ? control.dataset.syncTab : 'nutrition';
+    state.syncTab = next;
+    render();
+    document.querySelector(`[data-action="sync-tab"][data-sync-tab="${next}"]`)?.focus({ preventScroll: true });
+  },
+  'toggle-sync-done': () => {
+    const today = dateKey(new Date());
+    state.syncDoneDate = state.syncDoneDate === today ? '' : today;
+    setSyncDoneDate(state.syncDoneDate);
+    render();
+    const doneBtn = document.querySelector('[data-action="toggle-sync-done"]');
+    doneBtn?.focus({ preventScroll: true });
+    if (state.syncDoneDate) burstCelebration(doneBtn, 'sage');
+    notify(state.syncDoneDate ? 'Micro-ritual saved for today.' : 'Micro-ritual unchecked.');
+  },
+  'sync-phase': control => {
+    const next = control.dataset.syncPhase;
+    state.syncExplorerPhase = next;
+    render();
+    document.querySelector(`[data-action="sync-phase"][data-sync-phase="${next}"]`)?.focus({ preventScroll: true });
+  },
   'set-language': control => {
     const lang = control.dataset.language === 'id' ? 'id' : 'en';
     state.language = lang;
@@ -731,8 +833,12 @@ const actions = {
   'reload-care': () => { state.care.status = 'idle'; render(); },
   'wave-lumi': control => {
     clearTimeout(lumiIdleTimer);
-    control.classList.remove('is-listening', 'is-thinking');
-    if (!playMascot(control.querySelector('img'))) notify('Lumi says hi!');
+    if (!motionAllowed()) {
+      notify('Lumi says hi!');
+      return;
+    }
+    setLumiMood('wave');
+    burstCelebration(control, 'blush');
   },
   'copy-care': async control => {
     const article = control.closest('.care-answer');
@@ -789,6 +895,7 @@ function closeAndUpdate(focusAction, message, savedWeekDay = false) {
       { transform:'translateY(-3px) scale(1.06)' },
       { transform:'translateY(0) scale(1)' },
     ], 230);
+    burstCelebration(control, 'blush');
   }
   notify(message);
 }
@@ -828,18 +935,52 @@ function refreshMoodSummary() {
   else summary.replaceWith(updated);
 }
 
+function syncWellnessRatingCard(input) {
+  const card = input.closest('[data-rating-card]');
+  if (!card) return;
+  const rawValue = input.value ?? '';
+  const feedback = getRatingFeedback(input.name, rawValue ? Number(rawValue) : null, languageOf(state));
+  card.dataset.ratingValue = rawValue;
+  const pill = card.querySelector('[data-rating-pill]');
+  const pillText = card.querySelector('[data-rating-pill-text]');
+  const feedbackBar = card.querySelector('[data-rating-feedback]');
+  const headline = card.querySelector('[data-rating-headline]');
+  const body = card.querySelector('[data-rating-body]');
+  if (pill) pill.dataset.empty = String(!feedback.hasValue);
+  if (pillText) pillText.textContent = feedback.pill;
+  if (headline) headline.textContent = feedback.headline;
+  if (body) body.textContent = feedback.body;
+  if (motionAllowed()) {
+    if (pill) reveal(pill, { y: -2, duration: 170 });
+    if (feedbackBar) reveal(feedbackBar, { y: 4, duration: 190 });
+  }
+}
+
 function showSavedMood(control) {
+  const normalizedMood = normalizeSpiritMood(state.mood);
+  const liveAllowed = motionAllowed();
   for (const option of document.querySelectorAll('[data-mood]')) {
-    option.setAttribute('aria-pressed', String(option.dataset.mood === state.mood));
+    const match = option.dataset.mood === state.mood || option.dataset.mood === normalizedMood;
+    option.setAttribute('aria-pressed', String(match));
+    if (option.closest('.check-in')) {
+      const iconWrap = option.querySelector('.choice-icon');
+      const slug = option.dataset.mood?.toLowerCase();
+      if (iconWrap && slug) {
+        iconWrap.innerHTML = (match && liveAllowed)
+          ? renderSpiritRig(image, option.dataset.mood, { reduceMotion: false, size: 'mini' })
+          : image('mood/' + slug, { eager: true, decorative: true });
+      }
+    }
   }
   const hero = document.querySelector('[data-mood-hero]');
-  if (hero) hero.innerHTML = moodPortrait(image, state.mood, languageOf(state));
+  if (hero) hero.innerHTML = moodPortrait(image, state.mood, languageOf(state), { latestMood: state.moods?.[0]?.mood ?? '', reduceMotion: state.reduceMotion, animate: liveAllowed });
+  burstCelebration(control, 'blush');
   const frames = [
     { transform:'translateY(3px) scale(.9)', opacity:.7 },
     { transform:'translateY(-2px) scale(1.07)', opacity:1, offset:.57 },
     { transform:'translateY(0) scale(1)', opacity:1 },
   ];
-  for (const artwork of [control.querySelector('img'), hero?.querySelector('img')]) {
+  for (const artwork of [control.querySelector('img')]) {
     playMotion(artwork, frames, 320);
   }
 }
@@ -1059,6 +1200,8 @@ dialog.addEventListener('change', event => {
     return;
   }
   if (!event.target.matches('[data-form="symptom"] :is(select[name="name"], input[name="name"]:checked)')) return;
+  const preview = event.target.form?.querySelector('[data-symptom-preview]');
+  if (preview) preview.innerHTML = renderSymptomPreview(event.target.value, languageOf(state));
   const input = dialog.querySelector('[name="custom"]');
   const custom = event.target.value === 'Other';
   input.closest('[data-custom-symptom]').hidden = !custom;
@@ -1177,14 +1320,14 @@ const submit = {
     await api('journal', { id: submissionId(form), date: dateKey(new Date()), note: data.get('entry') });
     entryIds.delete(form);
     form.reset();
-    updateMoodHistory();
+    refreshMoodSummary();
     if (form.isConnected) form.elements.entry.focus();
     notify('Journal entry saved.');
   },
   async checkin(data) {
     if (!state.mood) throw new Error('Choose a mood before saving your check-in.');
     await api('mood', { date: dateKey(new Date()), mood: state.mood, energy: optionalNumber(data.get('energy')), stress: optionalNumber(data.get('stress')) });
-    updateMoodHistory();
+    refreshMoodSummary();
     notify('Check-in saved.');
   },
   async period(data) {
@@ -1325,6 +1468,10 @@ const submit = {
 
 document.addEventListener('change', event => {
   const field = event.target;
+  if (field.matches('form[data-form="checkin"] input[type="radio"][name="energy"], form[data-form="checkin"] input[type="radio"][name="stress"]')) {
+    syncWellnessRatingCard(field);
+    return;
+  }
   if (field.matches('[data-checklist-item]')) {
     const itemId = field.dataset.checklistItem;
     const completed = field.checked;
@@ -1568,6 +1715,8 @@ function toggleBreathing(btn) {
           roundsEl.dataset.rounds = String(rounds);
           roundsEl.textContent = `${rounds} ${t('rounds', lang)}`;
         }
+        burstCelebration(orb, 'lavender');
+        notify(t('Round complete! Take a gentle breath.', lang));
       }
       left = breathingPhases[phaseIdx][2];
     }

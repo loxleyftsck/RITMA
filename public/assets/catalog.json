@@ -799,5 +799,209 @@
     ],
     "transparency": true,
     "status": "ImageGen · integrated locally"
+  },
+  {
+    "id": "mood/radiant-live",
+    "src": "/assets/mood/radiant-live.gif",
+    "width": 256,
+    "height": 256,
+    "format": "gif",
+    "durationMs": 1560,
+    "alt": "Animated Radiant porcelain mood spirit",
+    "usage": "Mood Tracker animated 24-frame Radiant spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "mood/calm-live",
+    "src": "/assets/mood/calm-live.gif",
+    "width": 256,
+    "height": 256,
+    "format": "gif",
+    "durationMs": 1920,
+    "alt": "Animated Calm porcelain mood spirit",
+    "usage": "Mood Tracker animated 24-frame Calm spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "mood/tender-live",
+    "src": "/assets/mood/tender-live.gif",
+    "width": 256,
+    "height": 256,
+    "format": "gif",
+    "durationMs": 1800,
+    "alt": "Animated Tender porcelain mood spirit",
+    "usage": "Mood Tracker animated 24-frame Tender spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "mood/tired-live",
+    "src": "/assets/mood/tired-live.gif",
+    "width": 256,
+    "height": 256,
+    "format": "gif",
+    "durationMs": 2040,
+    "alt": "Animated Tired porcelain mood spirit",
+    "usage": "Mood Tracker animated 24-frame Tired spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "mood/low-live",
+    "src": "/assets/mood/low-live.gif",
+    "width": 256,
+    "height": 256,
+    "format": "gif",
+    "durationMs": 2040,
+    "alt": "Animated Low porcelain mood spirit",
+    "usage": "Mood Tracker animated 24-frame Low spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": true,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "cycle/menstrual-live",
+    "src": "/assets/cycle/menstrual-live.gif",
+    "width": 208,
+    "height": 208,
+    "format": "gif",
+    "durationMs": 2040,
+    "alt": "Animated Menstrual phase companion",
+    "usage": "Home Cycle Hero animated 24-frame Menstrual spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": false,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "cycle/follicular-live",
+    "src": "/assets/cycle/follicular-live.gif",
+    "width": 208,
+    "height": 208,
+    "format": "gif",
+    "durationMs": 1800,
+    "alt": "Animated Follicular phase companion",
+    "usage": "Home Cycle Hero animated 24-frame Follicular spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": false,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "cycle/ovulatory-live",
+    "src": "/assets/cycle/ovulatory-live.gif",
+    "width": 208,
+    "height": 208,
+    "format": "gif",
+    "durationMs": 1560,
+    "alt": "Animated Ovulatory phase companion",
+    "usage": "Home Cycle Hero animated 24-frame Ovulatory spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": false,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "cycle/luteal-live",
+    "src": "/assets/cycle/luteal-live.gif",
+    "width": 208,
+    "height": 208,
+    "format": "gif",
+    "durationMs": 2040,
+    "alt": "Animated Luteal phase companion",
+    "usage": "Home Cycle Hero animated 24-frame Luteal spirit",
+    "focalPoint": [
+      0.5,
+      0.5
+    ],
+    "transparency": false,
+    "status": "24-frame Pillow+SciPy seamless loop · integrated locally"
+  },
+  {
+    "id": "mood/radiant-clean",
+    "src": "/assets/mood/radiant-clean.webp",
+    "width": 256,
+    "height": 256,
+    "format": "webp",
+    "alt": "",
+    "usage": "Clean-plate 3D clay base for 60fps Radiant expression rig",
+    "focalPoint": [0.5, 0.5],
+    "transparency": true,
+    "status": "Clean-plate WebP · 60fps SVG rig base"
+  },
+  {
+    "id": "mood/calm-clean",
+    "src": "/assets/mood/calm-clean.webp",
+    "width": 256,
+    "height": 256,
+    "format": "webp",
+    "alt": "",
+    "usage": "Clean-plate 3D clay base for 60fps Calm expression rig",
+    "focalPoint": [0.5, 0.5],
+    "transparency": true,
+    "status": "Clean-plate WebP · 60fps SVG rig base"
+  },
+  {
+    "id": "mood/tender-clean",
+    "src": "/assets/mood/tender-clean.webp",
+    "width": 256,
+    "height": 256,
+    "format": "webp",
+    "alt": "",
+    "usage": "Clean-plate 3D clay base for 60fps Tender expression rig",
+    "focalPoint": [0.5, 0.5],
+    "transparency": true,
+    "status": "Clean-plate WebP · 60fps SVG rig base"
+  },
+  {
+    "id": "mood/tired-clean",
+    "src": "/assets/mood/tired-clean.webp",
+    "width": 256,
+    "height": 256,
+    "format": "webp",
+    "alt": "",
+    "usage": "Clean-plate 3D clay base for 60fps Tired expression rig",
+    "focalPoint": [0.5, 0.5],
+    "transparency": true,
+    "status": "Clean-plate WebP · 60fps SVG rig base"
+  },
+  {
+    "id": "mood/low-clean",
+    "src": "/assets/mood/low-clean.webp",
+    "width": 256,
+    "height": 256,
+    "format": "webp",
+    "alt": "",
+    "usage": "Clean-plate 3D clay base for 60fps Low expression rig",
+    "focalPoint": [0.5, 0.5],
+    "transparency": true,
+    "status": "Clean-plate WebP · 60fps SVG rig base"
   }
 ]

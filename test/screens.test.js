@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
 import { createImage } from '../src/components.js';
-import { bbtChart, dateKey, monthDays, renderScreen, routeFromHash, routes } from '../src/screens.js';
+import { bbtChart, dateKey, monthDays, renderScreen, routeFromHash, routes, symptoms } from '../src/screens.js';
+import { CYCLE_SYNC_PHASES, getCycleSyncPlan, resolveSyncPhase } from '../src/cycle-sync-data.js';
+import { SPIRIT_MOODS, MOOD_COMPANION_CONFIG, moodAssetSlug, normalizeSpiritMood, renderMoodCompanion } from '../src/mood-companion.js';
+import { SYMPTOM_VISUALS, renderSymptomIcon, renderSymptomPreview } from '../src/symptom-visuals.js';
+import { getRatingFeedback, renderWellnessRatingCard } from '../src/wellness-ratings.js';
 import { appServer } from '../server.mjs';
 import { analyzeHistory } from '../backend/cycle-intelligence.mjs';
 
@@ -36,13 +40,19 @@ test('calendar lays out February correctly in leap and common years', () => {
 });
 
 test('mobile mood artwork decorates labeled controls and paused tracking suppresses forecasts', () => {
-  for (const route of ['home','mood']) {
+  for (const route of ['home', 'mood']) {
     const screen = renderScreen(routeFromHash('#/' + route), image, preview);
-    const choices = [...screen.matchAll(/data-mood="(\w+)" aria-pressed="(true|false)"[^>]*><span[^>]*><img[^>]*src="\/assets\/mood\/(\w+)\.webp"[^>]*alt=""/g)];
+    const choices = [...screen.matchAll(/data-mood="(\w+)" aria-pressed="(true|false)"[^>]*><span[^>]*>[\s\S]*?src="\/assets\/mood\/(\w+)(?:-clean)?\.webp"[^>]*alt=""/g)];
     assert.equal(choices.length, 5);
     assert.ok(choices.every(([, label, selected, slug]) => label.toLowerCase() === slug && (selected === 'true') === (label === 'Calm')));
-    if (route === 'home') assert.match(screen, /\/assets\/editorial\/chiffon-orbit\.webp/);
-    else assert.match(screen, /data-mood-hero[^>]*>.*\/assets\/mood\/calm\.webp.*<p>Calm<\/p>/);
+    if (route === 'home') {
+      assert.match(screen, /\/assets\/editorial\/chiffon-orbit\.webp/);
+    } else {
+      assert.match(screen, /data-mood-hero[^>]*>.*data-companion-mood="Calm"/s);
+      assert.match(screen, /data-spirit-rig="Calm"/);
+      assert.match(screen, /src="\/assets\/mood\/calm-clean\.webp"/);
+      assert.match(screen, /Nikmati ketenanganmu hari ini\./);
+    }
   }
   const paused = renderScreen(routeFromHash('#/home'),image,{ ...preview, account:{ consent:false } });
   const empty = renderScreen(routeFromHash('#/home'),image,preview);
@@ -111,16 +121,16 @@ test('Today combines observed cycle data with real daily logs and consent-aware 
 test('AI Care shows Lumi in empty and populated chat and keeps the latest reply focusable', () => {
   const render = (care) => renderScreen(routeFromHash('#/companion'),image,{ ...preview, care });
   const base = { status:'ready', language:'en', turns:[] };
-  assert.match(render(base), /aria-label="Wave to Lumi"><img class="care-portrait" src="\/assets\/care\/lumi\.webp"[^>]*alt="Lumi,[^>]*data-mascot-motion="\/assets\/care\/lumi-wave\.gif"/);
+  assert.match(render(base), /aria-label="Wave to Lumi"><span class="lumi-live-rig care-portrait"[\s\S]*?<img class="lumi-base-img" src="\/assets\/care\/lumi\.webp"[^>]*alt="Lumi,[^>]*data-mascot-motion="\/assets\/care\/lumi-wave\.gif"/);
   const turn = { question:'Can you explain this?', language:'en', reply:{ kind:'education', sources:[], paragraphs:['Reply'] } };
   const populated = render({ ...base, turns:[turn] });
-  assert.match(populated, /class="care-reply"><img class="care-avatar" src="\/assets\/care\/lumi\.webp"[^>]*alt=""/);
+  assert.match(populated, /class="care-reply"><span class="lumi-live-rig care-avatar"[\s\S]*?<img class="lumi-base-img" src="\/assets\/care\/lumi\.webp"[^>]*alt=""/);
   assert.match(populated, /id="latest-answer" tabindex="-1"/);
   assert.doesNotMatch(populated, /data-care-prompt=/);
   const waiting = render({ ...base, pending:'A <draft> question' });
   assert.match(waiting, /data-care-empty hidden/);
   assert.match(waiting, /A &lt;draft&gt; question/);
-  assert.match(waiting, /class="care-reply care-waiting"><img[^>]*data-mascot-motion="\/assets\/care\/lumi-thinking\.gif"/);
+  assert.match(waiting, /class="care-reply care-waiting"><span class="lumi-live-rig care-avatar" data-lumi-rig data-lumi-mode="thinking"[\s\S]*?<img[^>]*data-mascot-motion="\/assets\/care\/lumi-thinking\.gif"/);
   assert.match(waiting, /aria-label="Send message" disabled/);
   assert.match(waiting, /data-care-progress>Lumi is preparing a reply/);
   assert.match(render({ status:'error' }), /role="alert"/);
@@ -552,7 +562,7 @@ test('Home renders Phase-Adaptive Companion Hero, SVG progress ring, empathetic 
   });
   assert.match(fertileHome, /class="surface cycle-glance" data-phase="fertile"/);
   assert.match(fertileHome, /class="cycle-progress-svg"[\s\S]*class="cycle-ring-fill"/);
-  assert.match(fertileHome, /class="cycle-companion-art" src="\/assets\/cycle\/ovulatory\.webp"[^>]*alt=""/);
+  assert.match(fertileHome, /class="cycle-companion-art" src="\/assets\/cycle\/ovulatory-live\.gif"[^>]*alt=""/);
   assert.match(fertileHome, /Bright, expressive window — enjoy your rhythm\./);
   assert.match(fertileHome, /class="mood-validation">Love that bright energy today\./);
 
@@ -740,4 +750,274 @@ test('KOMPE 1-3: offline sw assets, progressive setup, camouflage, PMDD luteal s
   });
   assert.match(symHtml, /Sulit fokus \(Brain fog\)/);
   assert.match(symHtml, /Ringan/);
+});
+
+test('KOMPE 4: Cycle Syncing module, Home coaching card, Wellness 4-phase explorer, Lumi prefill, ID UI, and sw precache', async () => {
+  const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.match(swSource, /lunara-shell-v7/);
+  assert.ok(swSource.includes('/src/cycle-sync-data.js'));
+
+  assert.equal(resolveSyncPhase({ cycle: { phaseToday: 'recorded-menstrual-day' } }, { consent: true }, false), 'menstrual');
+  assert.equal(resolveSyncPhase({ cycle: { estimatedPhase: { phase: 'follicular' } } }, { consent: true }, false), 'follicular');
+  assert.equal(resolveSyncPhase({ cycle: { estimatedPhase: { phase: 'fertile' } } }, { consent: true }, false), 'fertile');
+  assert.equal(resolveSyncPhase({ cycle: { estimatedPhase: { phase: 'luteal' } } }, { consent: true }, false), 'luteal');
+  assert.equal(resolveSyncPhase({ cycle: { estimatedPhase: { phase: 'luteal' } } }, { goalMode: 'pregnancy' }, false), 'pregnancy');
+  assert.equal(resolveSyncPhase({ cycle: { estimatedPhase: { phase: 'luteal' } } }, { irregularMode: true }, false), 'neutral');
+  assert.equal(resolveSyncPhase({ cycle: { phaseToday: 'recorded-menstrual-day' } }, { irregularMode: true }, false), 'menstrual');
+  assert.equal(resolveSyncPhase({ cycle: { estimatedPhase: { phase: 'luteal' } } }, { consent: true }, true), 'neutral');
+  assert.equal(resolveSyncPhase(null, {}, false), 'neutral');
+
+  for (const key of [...CYCLE_SYNC_PHASES, 'pregnancy', 'neutral']) {
+    for (const lang of ['en', 'id']) {
+      const plan = getCycleSyncPlan(key, lang);
+      assert.equal(plan.key, key);
+      assert.ok(plan.phaseLabel && plan.energyBadge && plan.summary && plan.lumiQuestion && plan.disclaimer);
+      assert.ok(plan.microAction?.label && plan.microAction?.detail);
+      for (const pillarId of ['nutrition', 'movement', 'focus']) {
+        const pillar = plan.pillars[pillarId];
+        assert.equal(pillar.items.length, 3);
+        assert.ok(pillar.headline && pillar.tip && pillar.label && pillar.icon);
+      }
+    }
+  }
+
+  const today = dateKey(new Date());
+  const homeEn = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    account: { consent: true, goalMode: 'cycle', language: 'en' },
+    syncTab: 'movement',
+    syncDoneDate: today,
+    analysis: {
+      cycle: { loggedPeriods: 2, estimatedPhase: { phase: 'follicular', cycleDay: 8 } },
+      wellness: { wellbeing: { score: 80, label: 'High' } },
+    },
+  });
+  assert.match(homeEn, /data-cycle-sync data-phase="follicular"/);
+  assert.match(homeEn, /Today’s Cycle Sync/);
+  assert.match(homeEn, /id="sync-tab-movement"[^>]*aria-selected="true"/);
+  assert.match(homeEn, /data-action="toggle-sync-done" aria-pressed="true"[^>]*>.*Done today/);
+  assert.match(homeEn, /href="#\/wellness\?tab=cycle-sync"/);
+  assert.match(homeEn, /href="#\/companion\?prompt=cycle-sync"/);
+
+  const wellnessId = renderScreen(routeFromHash('#/wellness'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    syncExplorerPhase: 'luteal',
+    analysis: { cycle: { estimatedPhase: { phase: 'luteal' } } },
+  });
+  assert.match(wellnessId, /data-sync-explorer data-phase="luteal"/);
+  assert.match(wellnessId, /Panduan Cycle Syncing/);
+  assert.match(wellnessId, /Fase Anda saat ini/);
+  assert.equal((wellnessId.match(/data-action="sync-phase"/g) ?? []).length, 4);
+  assert.equal((wellnessId.match(/class="sync-pillar"/g) ?? []).length, 3);
+
+  const companionSyncId = renderScreen(routeFromHash('#/companion?prompt=cycle-sync'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    analysis: { cycle: { estimatedPhase: { phase: 'fertile' } } },
+    care: { status: 'ready', language: 'id', turns: [] },
+  });
+  assert.match(companionSyncId, /Nutrisi, olahraga, dan perawatan apa yang cocok untuk mendukung tubuh di masa ovulasi\?/);
+});
+
+test('Mood Companion renders all 5 animated 24-frame 3D spirits, reduced motion fallback, empty/restored states, and GIF endpoints', async () => {
+  const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.match(swSource, /lunara-shell-v7/);
+  assert.ok(swSource.includes('/src/mood-companion.js'));
+
+  const expectedMessages = {
+    Radiant: 'Wah, hari ini terasa menyenangkan! ♡',
+    Calm: 'Nikmati ketenanganmu hari ini.',
+    Tender: 'Peluk dirimu pelan-pelan hari ini, ya.',
+    Tired: 'Istirahat sebentar, kamu sudah berusaha.',
+    Low: 'Tidak apa-apa, kamu boleh merasa sedih.',
+  };
+
+  for (const spirit of SPIRIT_MOODS) {
+    const slug = spirit.toLowerCase();
+    assert.equal(MOOD_COMPANION_CONFIG[spirit].message, expectedMessages[spirit]);
+    assert.equal(moodAssetSlug(spirit), slug);
+    await stat(new URL(`mood/${slug}-clean.webp`, assetRoot));
+    assert.ok(catalog.some(entry => entry.id === `mood/${slug}-clean` && entry.format === 'webp'));
+
+    const liveHtml = renderMoodCompanion(image, spirit, { lang: 'id', animate: true });
+    assert.match(liveHtml, new RegExp(`data-companion-mood="${spirit}"`));
+    assert.match(liveHtml, new RegExp(`data-spirit-rig="${spirit}"`));
+    assert.match(liveHtml, new RegExp(`src="/assets/mood/${slug}-clean\\.webp"`));
+    assert.match(liveHtml, /class="spirit-face-svg"/);
+    assert.ok(liveHtml.includes(expectedMessages[spirit]), `Missing message for ${spirit}`);
+    assert.match(liveHtml, /class="mood-companion is-reacting"/);
+
+    const staticHtml = renderMoodCompanion(image, spirit, { lang: 'id', reduceMotion: true });
+    assert.match(staticHtml, new RegExp(`src="/assets/mood/${slug}\\.webp"`));
+  }
+
+  assert.equal(normalizeSpiritMood('Happy'), 'Radiant');
+  assert.equal(normalizeSpiritMood('Anxious'), 'Tender');
+  assert.equal(normalizeSpiritMood('Sad'), 'Low');
+
+  const emptyMoodHtml = renderScreen(routeFromHash('#/mood'), image, { ...preview, mood: '', moods: [] });
+  assert.match(emptyMoodHtml, /data-companion-mood="default"/);
+  assert.match(emptyMoodHtml, /Bagaimana perasaanmu hari ini\? ♡/);
+
+  const restoredMoodHtml = renderScreen(routeFromHash('#/mood'), image, {
+    ...preview,
+    mood: '',
+    moods: [{ date: '2026-12-01', mood: 'Tired', energy: 2, stress: 4 }],
+  });
+  assert.match(restoredMoodHtml, /data-companion-mood="Tired"/);
+  assert.match(restoredMoodHtml, /Istirahat sebentar, kamu sudah berusaha\./);
+
+  const srv = appServer();
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+  try {
+    for (const slug of ['radiant', 'calm', 'tender', 'tired', 'low']) {
+      const res = await fetch(`http://127.0.0.1:${port}/assets/mood/${slug}-clean.webp`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'image/webp');
+    }
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+  }
+});
+
+test('Symptom Visuals renders unique animated illustrations for all 21 symptoms, live preview, history badges, and sw precache', async () => {
+  const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.match(swSource, /lunara-shell-v7/);
+  assert.ok(swSource.includes('/src/symptom-visuals.js'));
+  assert.ok(swSource.includes('/src/wellness-ratings.js'));
+
+  assert.equal(symptoms.length, 21);
+  for (const name of symptoms) {
+    assert.ok(Object.hasOwn(SYMPTOM_VISUALS, name), `Missing visual metadata for ${name}`);
+    const svg = renderSymptomIcon(name, { animated: true, size: 'lg' });
+    assert.match(svg, /class="symptom-svg symptom-svg--lg is-animated symptom-anim--/);
+    const prevId = renderSymptomPreview(name, 'id');
+    assert.match(prevId, /class="symptom-preview-card has-selection"/);
+    assert.ok(prevId.includes(SYMPTOM_VISUALS[name].descId.replace(/&/g, '&amp;')));
+  }
+
+  const { symptomForm } = await import('../src/screens.js');
+  const quickId = symptomForm({ today: '2026-12-03', time: '11:35', quick: true, lang: 'id' });
+  assert.match(quickId, /data-symptom-preview/);
+  assert.match(quickId, /<legend>Gejala<\/legend>/);
+  assert.match(quickId, /<legend>Tingkat keparahan<\/legend>/);
+  assert.equal((quickId.match(/class="symptom-tile"/g) ?? []).length, 21);
+  assert.equal((quickId.match(/class="symptom-icon-badge"/g) ?? []).length, 21);
+
+  const historyHtml = renderScreen(routeFromHash('#/symptoms'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    symptoms: [{ date: '2026-12-03', time: '11:35', name: 'Hot Flashes', severity: 'Moderate' }],
+  });
+  assert.match(historyHtml, /class="symptom-entry-badge" data-tone="peach"/);
+  assert.match(historyHtml, /Sensasi panas/);
+});
+
+test('Interactive Motion Polish: 4 cycle-phase GIFs, interactive Home hero, active Home mood GIF, progress ring, and reduced-motion fallbacks', async () => {
+  const srv = appServer();
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+  try {
+    for (const slug of ['menstrual', 'follicular', 'ovulatory', 'luteal']) {
+      await stat(new URL(`cycle/${slug}-live.gif`, assetRoot));
+      assert.ok(catalog.some(entry => entry.id === `cycle/${slug}-live` && entry.format === 'gif'));
+      const res = await fetch(`http://127.0.0.1:${port}/assets/cycle/${slug}-live.gif`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'image/gif');
+    }
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+  }
+
+  const today = dateKey(new Date());
+  const homeLive = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    mood: 'Calm',
+    cycles: [{ start: today, end: today }],
+    analysis: {
+      cycle: { phaseToday: 'undetermined', estimatedPhase: { phase: 'follicular', cycleDay: 7 }, next: { status: 'insufficient-history' }, medianDays: 28 },
+      wellness: { wellbeing: { score: 80, label: 'High' } },
+    },
+  });
+  assert.match(homeLive, /<button type="button" class="cycle-companion-medallion" data-action="tap-phase-spirit"/);
+  assert.match(homeLive, /src="\/assets\/cycle\/follicular-live\.gif"/);
+  assert.match(homeLive, /data-ring-target="/);
+  assert.match(homeLive, /data-spirit-rig="Calm"/);
+  assert.match(homeLive, /src="\/assets\/mood\/calm-clean\.webp"/);
+
+  const homeReduced = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    reduceMotion: true,
+    mood: 'Calm',
+    cycles: [{ start: today, end: today }],
+    analysis: {
+      cycle: { phaseToday: 'undetermined', estimatedPhase: { phase: 'follicular', cycleDay: 7 }, next: { status: 'insufficient-history' }, medianDays: 28 },
+      wellness: { wellbeing: { score: 80, label: 'High' } },
+    },
+  });
+  assert.match(homeReduced, /src="\/assets\/cycle\/follicular\.webp"/);
+  assert.match(homeReduced, /src="\/assets\/mood\/calm\.webp"/);
+  assert.doesNotMatch(homeReduced, /-live\.gif/);
+  assert.doesNotMatch(homeReduced, /spirit-live-rig/);
+  assert.doesNotMatch(homeReduced, /lumi-live-rig/);
+
+  assert.match(homeLive, /data-lumi-rig data-lumi-mode="idle"/);
+  const compLive = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    care: { status: 'ready', language: 'id', turns: [] },
+  });
+  assert.match(compLive, /class="lumi-live-rig care-avatar" data-lumi-rig data-lumi-mode="idle"/);
+  assert.match(compLive, /class="lumi-live-rig care-portrait" data-lumi-rig data-lumi-mode="idle"/);
+  assert.match(compLive, /data-lumi-rig data-lumi-mode="thinking"/);
+  assert.match(compLive, /class="lumi-face-svg"/);
+
+  const compReduced = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    reduceMotion: true,
+    care: { status: 'ready', language: 'id', turns: [] },
+  });
+  assert.doesNotMatch(compReduced, /lumi-live-rig/);
+  assert.match(compReduced, /src="\/assets\/care\/lumi\.webp"/);
+});
+
+test('Glassmorphism Energy and Stress rating cards render states, feedback, and saved selections', () => {
+  const today = dateKey(new Date());
+  const idEmpty = renderScreen(routeFromHash('#/mood'), image, {
+    ...preview,
+    language: 'id',
+    account: { language: 'id', consent: true },
+  });
+  assert.match(idEmpty, /class="wellness-glass-stage"/);
+  assert.match(idEmpty, /data-rating-card="energy" data-rating-value=""/);
+  assert.match(idEmpty, /data-rating-card="stress" data-rating-value=""/);
+  for (const label of ['Lelah', 'Lemah', 'Cukup', 'Baik', 'Penuh', 'Sangat Tenang', 'Ringan', 'Sedang', 'Tinggi', 'Sangat Stres']) {
+    assert.match(idEmpty, new RegExp(`>${label}</small>`));
+  }
+  assert.match(idEmpty, /name="energy" value="" checked/);
+  assert.match(idEmpty, /name="stress" value="" checked/);
+
+  const idSaved = renderScreen(routeFromHash('#/mood'), image, {
+    ...preview,
+    language: 'id',
+    account: { language: 'id', consent: true },
+    moods: [{ date: today, mood: 'Calm', energy: 4, stress: 2 }],
+  });
+  assert.match(idSaved, /data-rating-card="energy" data-rating-value="4"/);
+  assert.match(idSaved, /data-rating-card="stress" data-rating-value="2"/);
+  assert.match(idSaved, /Energi kamu terlihat baik hari ini!/);
+  assert.match(idSaved, /Stres masih relatif ringan\./);
+
+  for (const level of [1, 2, 3, 4, 5]) {
+    const energyFeedback = getRatingFeedback('energy', level, 'id');
+    const stressFeedback = getRatingFeedback('stress', level, 'id');
+    assert.equal(energyFeedback.hasValue, true);
+    assert.equal(stressFeedback.hasValue, true);
+    assert.ok(energyFeedback.pill.length > 0 && energyFeedback.headline.length > 0);
+    assert.ok(stressFeedback.pill.length > 0 && stressFeedback.headline.length > 0);
+  }
+  const stressCardFive = renderWellnessRatingCard('stress', 5, 'id');
+  assert.match(stressCardFive, /value="5"[^>]*checked/);
+  assert.match(stressCardFive, /Tidak apa-apa untuk berhenti sejenak dan mencari dukungan\./);
 });

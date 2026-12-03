@@ -546,8 +546,9 @@ function computeLutealShift(correlations) {
   const lut = correlations?.averagesByPhase?.luteal;
   if (!lut || (!lut.days && !lut.moodCounts?.length)) return { detected: false };
   const lutMoodTotal = (lut.moodCounts ?? []).reduce((s, m) => s + m.count, 0);
+  const heavyMoods = new Set(['Low', 'Tired', 'Tender', 'Sad', 'Anxious', 'Stressed', 'Irritated']);
   const lutLowCount = (lut.moodCounts ?? [])
-    .filter(m => m.name === 'Low' || m.name === 'Tired' || m.name === 'Tender')
+    .filter(m => heavyMoods.has(m.name))
     .reduce((s, m) => s + m.count, 0);
   const lutealLowShare = lutMoodTotal > 0 ? Math.round((lutLowCount / lutMoodTotal) * 100) / 100 : 0;
   const hasStressJump = typeof lut.stress === 'number' && typeof fol?.stress === 'number' && (lut.stress - fol.stress) >= 0.8;
