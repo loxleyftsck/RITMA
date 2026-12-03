@@ -150,11 +150,19 @@ function dailyInsightCopy(analysis, lang = 'en') {
   return t('Log your period starts, mood, and sleep to unlock phase-aware daily insights.', lang);
 }
 
+function emergencyHelp(lang) {
+  return `<details class="medical-help">
+    <summary>${t('Urgent medical help', lang)}</summary>
+    <p>${t('If you need urgent medical help, call your local emergency number or go to the nearest emergency department. You can get help without using this chat.', lang)}</p>
+    <p>${t('In Indonesia, call', lang)} <a href="tel:119">119</a> · <a href="https://kemkes.go.id/id/layanan/psc-119" target="_blank" rel="noopener noreferrer">PSC 119 · Kemenkes</a></p>
+  </details>`;
+}
+
 function welcome(image, state) {
   const lang = languageOf(state);
   const logoAsset = state?.theme === 'night' ? 'brand/logo-dark' : 'brand/logo-primary';
   const pillars = [
-    ['cycle', t('Private cycle clarity', lang), t('Log period dates, cycle notes, and body signals on your own local device without tracking ads.', lang)],
+    ['cycle', t('Private cycle clarity', lang), t('Log period dates, cycle notes, and body signals in your LUNARA account.', lang)],
     ['heart', t('Mood & body context', lang), t('Record daily check-ins, energy, stress, sleep, and symptoms at a pace that feels supportive.', lang)],
     ['care', t('Honest science guidance', lang), t('Forecast windows appear only when saved intervals support them, alongside Lumi AI Care education.', lang)],
   ];
@@ -166,6 +174,7 @@ function welcome(image, state) {
         ${image(logoAsset, { className: 'welcome-mobile-logo', eager: true })}
         <p class="welcome-lead">${t('A space for cycle awareness, check-ins and everyday care.', lang)}</p>
         <div class="actions welcome-ctas">${link('onboarding', t('Get started', lang), { style: 'primary', glyph: 'right' })}${link('login', t('Sign in', lang), { style: 'secondary' })}</div>
+        ${emergencyHelp(lang)}
         <div class="actions welcome-lang" role="group" aria-label="Language"><button type="button" class="action ${lang === 'en' ? 'primary' : 'secondary'}" data-action="set-language" data-language="en">EN</button><button type="button" class="action ${lang === 'id' ? 'primary' : 'secondary'}" data-action="set-language" data-language="id">ID</button></div>
       </div>
     </div>
@@ -186,13 +195,13 @@ function welcome(image, state) {
   </section></div>`;
 }
 
-function auth(image, register) {
+function auth(image, register, state) {
   const title = register ? 'Create your account' : 'Welcome back';
   const art = register ? 'editorial/register-portrait' : 'editorial/hero-fabric';
   const modeClass = register ? 'entry-register' : 'entry-login';
   return `<div class="entry ${modeClass}"><div class="entry-art ${register ? 'entry-art--register' : 'entry-art--login'}">${image(art, { eager: true })}</div><section class="entry-copy">
     ${link('welcome', 'Back to welcome', { glyph: 'left' })}
-    ${heading(title, register ? 'Create a private account on this local installation.' : 'Sign in to open your saved records.')}
+    ${heading(title, register ? 'Create a LUNARA account for your saved records.' : 'Sign in to open your saved records.')}
     <form data-form="${register ? 'register' : 'login'}" class="form-stack" novalidate>
       <p class="form-error" role="alert"></p>
       ${register ? fieldGroup('Name', 'name', 'text', 'autocomplete="name" minlength="1" maxlength="60" placeholder="Your first name or nickname" required') : ''}
@@ -201,6 +210,7 @@ function auth(image, register) {
       <button class="action primary submit-cta" type="submit">${register ? 'Create account' : 'Sign in'}</button>
     </form>
     <div class="actions entry-links">${register ? link('login', 'Already have an account? Sign in') : link('register', 'Create an account') + link('recovery', 'Reset password')}</div>
+    ${emergencyHelp(languageOf(state))}
   </section></div>`;
 }
 
@@ -412,11 +422,15 @@ export function symptomForm({ today, time, quick = false, selectedDate = today, 
 }
 
 
-export function renderTodayWeek(image, state, today) {
-  const lang = languageOf(state);
+function todayWellnessDays(state, today) {
   const start = new Date(today + 'T00:00:00Z');
   start.setUTCDate(start.getUTCDate() - 6);
-  const days = wellnessDays({ from:start.toISOString().slice(0, 10), through:today }, state);
+  return wellnessDays({ from:start.toISOString().slice(0, 10), through:today }, state);
+}
+
+export function renderTodayWeek(image, state, today) {
+  const lang = languageOf(state);
+  const days = todayWellnessDays(state, today);
   const selected = days.get(state.todayWeekDay) ?? days.get(today);
   const weekday = new Intl.DateTimeFormat(lang === 'id' ? 'id' : 'en', { weekday:'short', timeZone:'UTC' });
   const dayButtons = [...days.values()].map(day => {
@@ -440,7 +454,7 @@ export function renderTodayWeek(image, state, today) {
   return `<section class="surface today-week" data-today-week aria-labelledby="today-week-title">
     <h2 id="today-week-title">${t('Last 7 days', lang)}</h2>
     <div class="today-week-days" role="group" aria-label="Daily records. Use left and right arrow keys to choose a date.">${dayButtons.join('')}</div>
-    <div data-today-week-detail>${insightDayDetail(selected, undefined, { showTime:true })}${actions}</div>
+    <div data-today-week-detail>${insightDayDetail(selected, { showTime:true })}${actions}</div>
   </section>`;
 }
 
@@ -482,6 +496,24 @@ function renderCycleSyncCard(state, today, paused, lang) {
   </section>`;
 }
 
+function preferredCareTopic(day) {
+  if (day.symptoms.length) return 'symptoms';
+  if (day.sleep) return 'sleep';
+  return day.mood ? 'mood' : '';
+}
+
+export function renderTodayCare(image, state, today) {
+  const lang = languageOf(state);
+  const paused = state.account?.consent === false;
+  const days = todayWellnessDays(state, today);
+  const selected = days.get(state.todayWeekDay) ?? days.get(today);
+  const saved = state.todayCareEntry;
+  const topic = saved?.date === selected.date && Object.hasOwn(insightFilters, saved.topic)
+    ? saved.topic : preferredCareTopic(selected);
+  const carePrompt = topic ? 'insights-' + topic : 'phase';
+  return `<a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}" data-today-care><span class="care-avatar-halo">${renderLumiRig(image, { className:'care-avatar-mini', decorative:true, mode:'idle', reduceMotion: state.reduceMotion })}</span><div><div class="care-title-row"><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><span class="care-badge">AI Care</span></div><p>${paused ? t('Read your previous conversations.', lang) : escapeHtml(careDraft(carePrompt, state))}</p></div>${icon('chevron')}</a>`;
+}
+
 function home(image, state) {
   const lang = languageOf(state);
   const now = new Date();
@@ -493,7 +525,6 @@ function home(image, state) {
   const todaySymptoms = state.symptoms.filter(entry => entry.date === today);
   const symptomCount = todaySymptoms.length;
   const sleepEntry = state.sleep.find(entry => entry.date === today);
-  const carePrompt = symptomCount ? 'insights-symptoms' : sleepEntry ? 'insights-sleep' : checkIn ? 'insights-mood' : 'phase';
   const fertilityEntry = (state.fertility ?? []).find(entry => entry.date === today);
   const wellbeing = state.analysis?.wellness?.wellbeing;
   const goalMode = state.account?.goalMode ?? 'cycle';
@@ -525,7 +556,7 @@ function home(image, state) {
           </div>
         </section>`}
         ${renderCycleSyncCard(state, today, paused, lang)}
-        <a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}"><span class="care-avatar-halo">${renderLumiRig(image, { className:'care-avatar-mini', decorative:true, mode:'idle', reduceMotion: state.reduceMotion })}</span><div><div class="care-title-row"><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><span class="care-badge">AI Care</span></div><p>${paused ? t('Read your previous conversations.', lang) : careDraft(carePrompt)}</p></div>${icon('chevron')}</a>
+        ${renderTodayCare(image, state, today)}
       </div>
       <div class="home-col home-col--right">
         <section class="surface check-in"><div class="section-top"><h2>${t('Daily check-in', lang)}</h2>${link('mood', t(paused ? 'View mood history' : 'Mood details', lang), { glyph:'chevron' })}</div>
@@ -1140,10 +1171,12 @@ export function careDraft(prompt, state = null) {
     const syncPhase = resolveSyncPhase(state?.analysis, state?.account, state?.account?.consent === false);
     return getCycleSyncPlan(syncPhase, languageOf(state)).lumiQuestion;
   }
-  if (prompt === 'phase') return cycleQuestion;
+  const lang = languageOf(state);
+  if (prompt === 'phase') return t(cycleQuestion, lang);
+  if (prompt === 'cramp-count') return t('How many times did I log cramps in the last 30 days?', lang);
   if (prompt === 'visit') return 'How can I prepare for a doctor visit?';
   const topic = prompt?.startsWith('insights-') ? prompt.slice(9) : '';
-  return Object.hasOwn(insightFilters, topic) ? insightFilters[topic].draft : '';
+  return Object.hasOwn(insightFilters, topic) ? t(insightFilters[topic].draft, lang) : '';
 }
 
 const phaseOrder = ['menstrual', 'follicular', 'fertile', 'luteal'];
@@ -1242,14 +1275,15 @@ function wellnessDays({ from, through }, state) {
   return days;
 }
 
-function insightDayDetail(day, filter, { showTime = false } = {}) {
+function insightDayDetail(day, { showTime = false, showCare = false, lang = 'en' } = {}) {
   const mood = day.mood;
   const sleep = day.sleep;
   const scores = mood ? [mood.energy != null ? `Energy ${mood.energy}/5` : '', mood.stress != null ? `Stress ${mood.stress}/5` : ''].filter(Boolean) : [];
   const moodText = mood?.mood ? escapeHtml(mood.mood) : '';
   const symptoms = day.symptoms.map(entry => `${escapeHtml(entry.name)} · ${escapeHtml(entry.severity)}${showTime && entry.time ? ` · ${escapeHtml(entry.time)}` : ''}`);
   const sleepText = sleep ? `${Math.floor(sleep.minutes / 60)} h ${sleep.minutes % 60} min · ${escapeHtml(sleep.quality)}` : '';
-  const actions = filter && day[filter] && (filter !== 'symptoms' || day.symptoms.length) ? link(`companion?prompt=insights-${filter}`, `Ask Lumi about ${filter}`, { glyph:'spark' }) : '';
+  const topic = showCare ? preferredCareTopic(day) : '';
+  const actions = showCare ? link(topic ? 'companion?prompt=insights-' + topic : 'companion?prompt=phase', t('Ask Lumi', lang), { glyph:'spark' }) : '';
   const metrics = [
     ['mood', [moodText, ...scores].filter(Boolean).join(' · ')],
     ['symptoms', symptoms.length ? `<ul>${symptoms.map(entry => `<li>${entry}</li>`).join('')}</ul>` : ''],
@@ -1309,7 +1343,7 @@ function insightWellness(image, state) {
       ${[...days.values()].map(dayButton).join('')}
     </div>
     <p class="insight-coverage">${quantity(count ?? 0,'day')} with ${filter === 'mood' ? 'mood check-ins' : filter === 'symptoms' ? 'symptoms logged' : 'sleep logged'}</p>
-    ${insightDayDetail(selected,filter)}
+    ${insightDayDetail(selected, { showCare:state.account?.consent !== false, lang:languageOf(state) })}
     ${insightWellnessTotals(wellness)}
   </section>`;
 }
@@ -1562,8 +1596,12 @@ const topicActionMap = {
   other: { href: 'wellness', label: 'Open Wellness library', glyph: 'book' },
 };
 
-function careFollowUps(topic, kind, lang = 'en') {
+function careFollowUps({ topic, kind, clarificationTopics }, lang) {
   if (kind === 'urgent') return { chips: [], action: null };
+  if (Array.isArray(clarificationTopics)) {
+    const choices = clarificationTopics.filter(key => Object.hasOwn(insightFilters, key)).slice(0,2);
+    return { chips:choices.map(key => [t(insightFilters[key].label, lang), t(insightFilters[key].draft, lang)]), action:null };
+  }
   const action = kind === 'boundary'
     ? { href: 'report', label: 'Open Health report', glyph: 'note' }
     : (topicActionMap[topic] ?? topicActionMap.other);
@@ -1572,6 +1610,7 @@ function careFollowUps(topic, kind, lang = 'en') {
     const meta = carePromptMeta[i];
     return [lang === 'id' ? meta.idTitle : carePrompts[i][0], lang === 'id' ? meta.idQuestion : carePrompts[i][1]];
   });
+  if (topic === 'history') chips[0] = [t('Count my cramp entries', lang), t('How many times did I log cramps in the last 30 days?', lang)];
   return { chips, action };
 }
 
@@ -1592,9 +1631,9 @@ function careTurn(turn, last, emblem, uiLang = 'en', paused = false) {
     ? 'Safety notice'
     : reply.kind === 'boundary'
       ? 'Clinician guidance'
-      : reply.provider === 'ollama' ? 'Local model' : 'Reviewed guide';
+      : reply.provider === 'ollama' ? 'Topic matched by AI' : 'LUNARA guide';
   const sourceList = reply.sources.length ? `<details class="care-citations"><summary>${t('Sources', uiLang)} (${reply.sources.length})</summary><ul class="care-sources">${reply.sources.map(source => `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.title)}</a></li>`).join('')}</ul></details>` : '';
-  const followUps = last && !paused ? careFollowUps(reply.topic, reply.kind, uiLang) : { chips: [], action: null };
+  const followUps = last && !paused ? careFollowUps(reply, uiLang) : { chips: [], action: null };
   const followUpRow = followUps.chips.length || followUps.action
     ? `<div class="care-followups" aria-label="${escapeHtml(t('Next steps', uiLang))}">${followUps.chips.map(([chipLabel, chipQuestion]) => `<button type="button" class="action secondary care-followup-chip" data-care-followup="${escapeHtml(chipQuestion)}">${escapeHtml(chipLabel)}${icon('chevron')}</button>`).join('')}${followUps.action ? link(followUps.action.href, t(followUps.action.label, uiLang), { style: 'secondary', glyph: followUps.action.glyph }) : ''}</div>`
     : '';
@@ -1602,7 +1641,7 @@ function careTurn(turn, last, emblem, uiLang = 'en', paused = false) {
     <div class="care-reply">${emblem}<article class="care-answer${reply.kind === 'urgent' ? ' care-urgent' : ''}${reply.kind === 'boundary' ? ' care-boundary' : ''}" ${last ? 'id="latest-answer" tabindex="-1"' : ''}>
       <div class="care-answer-head"><span class="care-answer-title">${icon(kindIcon)}<h3>${t(label, uiLang)}</h3></span><span class="care-kind-pill">${t(kindTag, uiLang)}</span><button type="button" class="action secondary care-copy-btn" data-action="copy-care" aria-label="${escapeHtml(t('Copy reply', uiLang))}">${icon('note')}<span>${t('Copy', uiLang)}</span></button></div>
       ${reply.paragraphs.map(text => `<p lang="${turn.language === 'id' ? 'id' : 'en'}" data-care-text>${escapeHtml(text)}</p>`).join('')}
-      ${reply.context ? `<div class="care-context"><div class="care-context-head">${icon('shield')}<strong>${t('Saved history included', uiLang)}</strong><span>${t('As of', uiLang)} ${formatDate(reply.context.asOf)}</span></div><ul lang="${turn.language === 'id' ? 'id' : 'en'}">${reply.context.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
+      ${reply.context ? `<div class="care-context"><div class="care-context-head">${icon('shield')}<strong>${t('Saved history included', uiLang)}</strong><span>${reply.context.from && reply.context.through ? formatDate(reply.context.from) + ' – ' + formatDate(reply.context.through) : t('As of', uiLang) + ' ' + formatDate(reply.context.asOf)}</span></div><ul lang="${turn.language === 'id' ? 'id' : 'en'}">${reply.context.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
       ${sourceList}${followUpRow}
     </article></div></li>`;
 }
@@ -1612,9 +1651,11 @@ function companion(image, state, query) {
   const care = state.care ?? { status:'idle' };
   const paused = state.account && !state.account.consent;
   const hasPhase = !paused && (state.analysis?.cycle?.loggedPeriods ?? 0) > 0 && state.analysis?.cycle?.phaseToday;
-  const statusPills = `<div class="care-status-pills"><span class="care-trust-pill">${icon('shield')}<span>${t('Private · On-device', lang)}</span></span>${hasPhase ? `<span class="care-phase-badge">${escapeHtml(phaseLabel(state.analysis, lang))}</span>` : ''}</div>`;
+  const storageLabel = state.localInstallation ? 'Chat saved on this device' : 'Chat saved on LUNARA’s server';
+  const statusPills = `<div class="care-status-pills"><span class="care-trust-pill">${icon('shield')}<span>${t(storageLabel, lang)}</span></span>${hasPhase ? `<span class="care-phase-badge">${escapeHtml(phaseLabel(state.analysis, lang))}</span>` : ''}</div>`;
   const greetingButton = (className, decorative = false) => `<button class="care-mascot-button" type="button" data-action="wave-lumi" data-mascot-listening="/assets/care/lumi-listening.gif" data-mascot-thinking="/assets/care/lumi-thinking.gif" aria-label="Wave to Lumi">${renderLumiRig(image, { className, decorative, mode:'idle', reduceMotion: state.reduceMotion, motion:'care/lumi-wave' })}</button>`;
-  const title = `<header class="care-heading">${greetingButton('care-avatar', true)}<div><h1 id="page-title" tabindex="-1">AI Care</h1><p>${t('Lumi · Wellness companion', lang)}</p>${statusPills}</div>${care.turns?.length ? button('clear-care-dialog', t('Clear chat', lang), { style:'secondary' }) : ''}</header>`;
+  const title = `<header class="care-heading">${greetingButton('care-avatar', true)}<div><h1 id="page-title" tabindex="-1">AI Care</h1><p>${t('Lumi · Wellness companion', lang)}</p>${statusPills}</div>${care.turns?.length ? button('clear-care-dialog', t('Clear chat', lang), { style:'secondary' }) : ''}</header>
+    ${emergencyHelp(lang)}`;
   if (care.status === 'error') return title + `<section class="surface prose"><p role="alert">The conversation could not load.</p>${button('reload-care', 'Try again', { style:'secondary' })}</section>`;
   if (care.status !== 'ready') return title + '<section class="surface prose"><p role="status">Loading conversation…</p></section>';
   const { turns, modelConfigured, language, pending } = care;
@@ -1636,12 +1677,13 @@ function companion(image, state, query) {
         <li class="care-turn" data-care-pending ${pending ? '' : 'hidden'}><div class="care-question"><p data-care-message>${escapeHtml(pending ?? '')}</p></div><div class="care-reply care-waiting">${waitingMascot}<div class="care-thinking-bubble"><span class="care-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><p role="status" data-care-progress>${pending ? t('Lumi is preparing a reply…', lang) : ''}</p></div></div></li>
       </ol>
       ${paused ? `<div class="surface prose"><p>${t('Tracking consent is paused.', lang)}</p>${link('privacy', t('Open Privacy & data', lang), { glyph:'right' })}</div>` : `<form data-form="care" class="care-composer">
-        <div class="care-input"><textarea name="question" rows="1" maxlength="1200" aria-label="Message Lumi" required placeholder="${escapeHtml(t('Message Lumi…', lang))}" ${pending ? 'readonly' : ''}>${draft}</textarea><button type="submit" class="action primary" aria-label="Send message" ${pending ? 'disabled' : ''}>${icon('right')}</button></div>
+        <div class="care-input"><textarea name="question" rows="1" maxlength="1200" aria-label="Message Lumi" aria-describedby="care-message-storage" required placeholder="${escapeHtml(t('Message Lumi…', lang))}" ${pending ? 'readonly' : ''}>${draft}</textarea><button type="submit" class="action primary" aria-label="Send message" ${pending ? 'disabled' : ''}>${icon('right')}</button></div>
         <div class="care-toolbar">
-          <label class="care-history-pill"><input type="checkbox" name="history">${icon('shield')}<span>${t('Include my summary', lang)}</span></label>
+          <label class="care-history-pill"><input type="checkbox" name="history" aria-describedby="care-history-scope">${icon('shield')}<span>${t('Include saved-record summary', lang)}</span></label>
           <label class="care-lang-pill"><span class="skip-text">${t('Reply language', lang)}</span><select name="language" aria-label="${escapeHtml(t('Reply language', lang))}"><option value="en" ${activeReplyLang !== 'id' ? 'selected' : ''}>EN</option><option value="id" ${activeReplyLang === 'id' ? 'selected' : ''}>ID</option></select></label>
-          <details class="care-about"><summary>${t('About AI Care', lang)}</summary><p>${t('For education and visit preparation. Contact a healthcare professional for diagnosis or treatment.', lang)} ${modelConfigured ? t('A local model can match your question to a reviewed topic.', lang) : t('Replies come from the education library.', lang)} ${t('Messages and any included summary are stored locally.', lang)}</p></details>
+          <details class="care-about"><summary>${t('About AI Care', lang)}</summary><p>${t('For education and visit preparation. Contact a healthcare professional for diagnosis or treatment.', lang)} ${modelConfigured ? t('The model can receive your typed question to match it to a topic. The app prepares any saved-record summary separately.', lang) : t('Replies come from the education library.', lang)}</p></details>
         </div>
+        <p class="care-disclosure"><span id="care-message-storage">${t('Your message is saved as part of the chat.', lang)}</span> <span id="care-history-scope">${t('The checkbox includes a summary of saved records for this message only.', lang)}</span></p>
       </form>`}
     </section>`;
 }
@@ -1870,7 +1912,7 @@ function privacy(state) {
 
 export function renderScreen(route, image, state) {
   const screens = {
-    welcome: () => welcome(image, state), login: () => auth(image, false), register: () => auth(image, true), recovery: () => recovery(image),
+    welcome: () => welcome(image, state), login: () => auth(image, false, state), register: () => auth(image, true, state), recovery: () => recovery(image),
     onboarding: () => onboarding(image, state), home: () => home(image, state),
     cycle: () => cycle(image, state), 'cycle-details': () => cycleDetail(image, route.query),
     mood: () => mood(image, state), symptoms: () => symptomScreen(image, state), sleep: () => sleep(image, state), fertility: () => fertilityScreen(image, state), pregnancy: () => pregnancyScreen(image, state), habits: () => habitsScreen(image, state), insights: () => insights(image, state),

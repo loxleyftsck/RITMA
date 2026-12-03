@@ -7,6 +7,12 @@ const sources = {
   sleepHabits: ['MedlinePlus · Sleep habits', 'https://medlineplus.gov/ency/patientinstructions/000757.htm'],
   bleeding: ['ACOG · Abnormal uterine bleeding', 'https://www.acog.org/womens-health/faqs/abnormal-uterine-bleeding'],
   pregnancy: ['CDC · Urgent maternal warning signs', 'https://www.cdc.gov/hearher/maternal-warning-signs/index.html'],
+  idCycle: ['Alodokter · Fase siklus menstruasi', 'https://www.alodokter.com/yang-terjadi-selama-siklus-menstruasi.html'],
+  idReproductive: ['Kemenkes dan RS M. Djamil · Edukasi kesehatan reproduksi', 'https://keslan.kemkes.go.id/read/4295/rs-m-djamil-edukasi-kesehatan-reproduksi-sepanjang-usia'],
+  idStress: ['Kemenkes · Stres', 'https://ayosehat.kemkes.go.id/topik-penyakit/kelainan-saraf/stres'],
+  idSleep: ['Kemenkes · Tips mengatasi insomnia', 'https://ayosehat.kemkes.go.id/5-tips-mengatasi-insomnia'],
+  idSleepNews: ['ANTARA News · Dokter FKUI–RSCM tentang ritme tidur', 'https://www.antaranews.com/berita/5478726/dokter-perubahan-pola-tidur-saat-liburan-dapat-picu-kelelahan'],
+  idMaternal: ['Kemenkes · Perdarahan pada ibu hamil dan pascamelahirkan', 'https://ayosehat.kemkes.go.id/penyakit/pendarahan-ibu'],
 };
 
 export const library = {
@@ -15,6 +21,7 @@ export const library = {
       'Open Cycle to compare your logged starts or Insights to see the intervals between them.'],
     id: ['Siklus dihitung dari hari pertama haid hingga hari pertama haid berikutnya. Jaraknya dapat berubah pada orang yang sama. Catat awal haid setiap kali terjadi, lalu isi tanggal akhir saat sudah diketahui.',
       'Buka Cycle untuk melihat tanggal tercatat atau Insights untuk membandingkan jaraknya.'],
+    sourcesId: ['idCycle'],
     sources: ['period'],
   },
   phases: {
@@ -22,6 +29,7 @@ export const library = {
       'Timing varies from cycle to cycle. Cycle dates in LUNARA cannot confirm whether or when ovulation happened.'],
     id: ['Menstruasi terjadi saat lapisan rahim luruh. Ini terjadi pada awal fase folikular, ketika folikel di ovarium berkembang. Ovulasi adalah pelepasan sel telur. Fase luteal berlangsung setelah ovulasi dan berakhir saat haid berikutnya mulai jika tidak terjadi kehamilan.',
       'Waktu tiap fase dapat berbeda antar siklus. Tanggal di LUNARA tidak dapat memastikan apakah atau kapan ovulasi terjadi.'],
+    sourcesId: ['idCycle'],
     sources: ['phases'],
   },
   estimate: {
@@ -29,6 +37,7 @@ export const library = {
       'In Cycle, the dashed dates show the estimated start window. The filled markers indicate dates you recorded. Use the window for general planning.'],
     id: ['LUNARA memperkirakan awal haid dari interval yang kamu catat jika riwayatnya cukup. Rentang dapat berubah setelah ada catatan baru. Tanggal kalender saja belum cukup untuk menentukan ovulasi atau kesuburan.',
       'Di Cycle, garis putus-putus menandai rentang estimasi awal haid. Penanda penuh menunjukkan tanggal yang kamu catat. Gunakan rentang untuk perencanaan umum.'],
+    sourcesId: ['idCycle'],
     sources: ['timing'],
   },
   symptoms: {
@@ -36,6 +45,7 @@ export const library = {
       'The Symptom tracker lets you save a date, time and severity. Bring those details to a visit if it would help.'],
     id: ['Kram bisa muncul di sekitar waktu haid. Untuk memahami pengalamanmu, catat kapan gejala mulai, seberapa berat rasanya, dan aktivitas apa yang terganggu. Hubungi tenaga kesehatan bila nyeri berat, perdarahan sangat banyak, atau pola haid berubah besar.',
       'Kamu bisa mencatat tanggal, waktu, dan tingkat gejala di Symptom tracker, lalu membawa detailnya saat konsultasi.'],
+    sourcesId: ['idReproductive'],
     sources: ['pain', 'period'],
   },
   mood: {
@@ -43,6 +53,7 @@ export const library = {
       'Open Mood tracker to save a check-in or journal entry. If changes are distressing or interfere with daily life, consider discussing them with a healthcare professional.'],
     id: ['Coba check-in singkat: beri nama suasana hati, catat energi atau stres, lalu tulis satu kejadian yang membantu kamu mengingat hari itu. Pola catatan bisa membantu memilih topik konsultasi. Penyebab perubahan suasana hati memerlukan penilaian lebih lanjut.',
       'Buka Mood tracker untuk mencatat mood atau jurnal. Bila perubahan terasa membebani atau mengganggu aktivitas, pertimbangkan membicarakannya dengan tenaga kesehatan.'],
+    sourcesId: ['idStress'],
     sources: [],
   },
   sleep: {
@@ -50,6 +61,7 @@ export const library = {
       'If sleep trouble persists or affects your day, share your sleep notes with a healthcare professional.'],
     id: ['Catatan tidur membantu membandingkan durasi dan seberapa segar kamu merasa. Coba pertahankan jam tidur dan bangun yang teratur, serta luangkan waktu untuk menenangkan diri menjelang tidur.',
       'Jika kesulitan tidur berlanjut atau mengganggu aktivitas, kamu bisa membagikan catatan tidur kepada tenaga kesehatan.'],
+    sourcesId: ['idSleep', 'idSleepNews'],
     sources: ['sleepHabits', 'healthSleep'],
   },
   visit: {
@@ -57,6 +69,7 @@ export const library = {
       'Questions you might ask include “Which changes should I keep tracking?” and “When should I seek care sooner?”'],
     id: ['Sebelum konsultasi, tulis tanggal saat perubahan mulai terasa, tanggal awal haid terakhir yang tercatat, serta gejala yang mengganggu aktivitas. Catat obat atau suplemen yang sudah digunakan dan siapkan pertanyaan utama.',
       'Contoh pertanyaan: “Perubahan apa yang perlu saya catat?” dan “Kapan saya perlu mencari bantuan lebih cepat?”'],
+    sourcesId: ['idReproductive'],
     sources: ['bleeding'],
   },
   history: {
@@ -67,13 +80,14 @@ export const library = {
     sources: [],
   },
   other: {
-    en: ['Try a question about cycle timing, period estimates, symptom tracking, mood, sleep, or preparing for a visit.', 'Choose a suggested topic to get started.'],
-    id: ['Coba tanyakan tentang jadwal haid, estimasi, cara mencatat gejala, mood, tidur, atau persiapan konsultasi.', 'Kamu juga bisa memilih salah satu topik yang tersedia.'],
+    en: ['That question is outside the topics I can cover here. You can ask about cycle timing, tracking symptoms, mood, sleep, or preparing for a visit.', 'Choose a suggested topic to get started.'],
+    id: ['Pertanyaan ini di luar topik yang bisa aku bantu. Kamu bisa tanya tentang jadwal haid, cara mencatat gejala, mood, tidur, atau persiapan konsultasi.', 'Kamu juga bisa memilih salah satu topik yang tersedia.'],
     sources: [],
   },
 };
 
-export function references(ids) {
+export function references(entry, language) {
+  const ids = language === 'id' ? [...(entry.sourcesId ?? []), ...entry.sources] : entry.sources;
   return ids.map(id => ({ title: sources[id][0], url: sources[id][1] }));
 }
 
@@ -86,6 +100,7 @@ export const careMessages = {
   maternal: {
     en: 'If you are pregnant or recently gave birth and this is happening now, seek immediate medical care. Tell the care team about the pregnancy or recent birth.',
     id: 'Jika kamu sedang hamil atau baru melahirkan dan ini sedang terjadi, segera cari pertolongan medis. Beri tahu petugas tentang kehamilan atau persalinan tersebut.',
+    sourcesId: ['idMaternal'],
     sources: ['pregnancy'],
   },
   selfHarm: {

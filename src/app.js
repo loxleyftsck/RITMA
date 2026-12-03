@@ -9,7 +9,7 @@ import {
 import { reminderDue } from './reminders.js';
 import { normalizeSpiritMood, renderSpiritRig } from './mood-companion.js';
 import { renderSymptomPreview } from './symptom-visuals.js';
-import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
+import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayCare, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 import { getRatingFeedback } from './wellness-ratings.js';
 
@@ -110,7 +110,8 @@ function initialState() {
     habits: [], medications: [], kicks: [], pregnancyChecklist: [], analysis: null, selectedDate: '',
     kickSession: { kicks: 0, startedAt: null, startedMs: null }, locked: savedLocked(),
     month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', care: { status:'idle', language:'en' },
-    report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
+    report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', todayCareEntry: null, reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
+    localInstallation: ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname),
     language: savedLanguage(), theme: savedTheme(), discreet: savedDiscreet(), camouflage: savedCamouflage(),
     syncTab: 'nutrition', syncExplorerPhase: null, syncDoneDate: savedSyncDoneDate(),
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, importPreview: null,
@@ -904,17 +905,21 @@ function closeAndUpdate(focusAction, message, savedWeekDay = false) {
 function refreshTodayWeek(focus = false) {
   const week = document.querySelector('[data-today-week]');
   if (!week) return;
-  week.outerHTML = renderTodayWeek(image, state, dateKey(new Date()));
+  const today = dateKey(new Date());
+  week.outerHTML = renderTodayWeek(image, state, today);
+  const careCard = document.querySelector('[data-today-care]');
+  if (careCard) careCard.outerHTML = renderTodayCare(image, state, today);
   if (focus) document.querySelector('[data-today-week-day][aria-pressed="true"]')?.focus({ preventScroll:true });
 }
 
-function selectSavedWeekDay(date) {
+function selectSavedWeekDay(date, topic) {
   if (routeFromHash(location.hash).name !== 'home') return false;
   const first = new Date();
   const today = dateKey(first);
   first.setDate(first.getDate() - 6);
   if (date < dateKey(first) || date > today) return false;
   state.todayWeekDay = date;
+  state.todayCareEntry = { date, topic };
   return true;
 }
 
@@ -1109,6 +1114,7 @@ document.addEventListener('click', event => {
   const weekDay = event.target.closest('[data-today-week-day]');
   if (weekDay) {
     state.todayWeekDay = weekDay.dataset.todayWeekDay;
+    state.todayCareEntry = null;
     refreshTodayWeek(true);
     return;
   }
@@ -1140,7 +1146,7 @@ document.addEventListener('click', event => {
       await api('mood', { date:day, mood });
       showSavedMood(control);
       refreshMoodSummary();
-      if (selectSavedWeekDay(day)) {
+      if (selectSavedWeekDay(day, 'mood')) {
         refreshTodayWeek();
         reveal(document.querySelector('[data-today-week-detail]'), { y:4, duration:200 });
       }
@@ -1170,6 +1176,8 @@ document.addEventListener('click', event => {
     const field = document.querySelector('[data-form="care"] textarea');
     if (field) {
       field.value = careFollowup;
+      const permission = field.form.elements.history;
+      if (permission) permission.checked = false;
       resizeCareInput(field);
       pulseLumiListening(2400);
       field.focus();
@@ -1340,12 +1348,12 @@ const submit = {
   async symptom(data, form) {
     await api('symptom', { ...Object.fromEntries(data), id: submissionId(form) });
     if (dialog.dataset.cycleEntry === 'true') state.selectedDate = data.get('date');
-    closeAndUpdate('symptom-dialog', 'Symptom saved.', selectSavedWeekDay(data.get('date')));
+    closeAndUpdate('symptom-dialog', 'Symptom saved.', selectSavedWeekDay(data.get('date'), 'symptoms'));
   },
   async sleep(data) {
     await api('sleep', { date: data.get('date'), minutes: Number(data.get('hours')) * 60 + Number(data.get('minutes')), quality: data.get('quality') });
     if (dialog.dataset.cycleEntry === 'true') state.selectedDate = data.get('date');
-    closeAndUpdate('sleep-dialog', 'Sleep saved.', selectSavedWeekDay(data.get('date')));
+    closeAndUpdate('sleep-dialog', 'Sleep saved.', selectSavedWeekDay(data.get('date'), 'sleep'));
   },
   async fertility(data) {
     await api('fertility', {

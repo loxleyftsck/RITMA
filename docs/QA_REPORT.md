@@ -505,3 +505,62 @@ Re-ran the same 50 prompts over the companion API with the local qwen2.5:7b-inst
 - **Glassmorphism Wellness Rating Cards (`src/wellness-ratings.js`, `src/screens.js`, `src/app.js`, `src/styles.css`, `public/sw.js`):** Redesigned `#/mood` `Energi` (Botanical Sage `#58745F` / `#E5EFE7` / `#315A43`) and `Stres` (Dusty Mauve `#98345E` / `#F3E4E9` / `#743D53`) pickers inside `.wellness-glass-stage` (`#FCF9F6` with subtle blush/sage ambient radials and frosted `backdrop-filter: blur(18px)` `30px` glass cards), featuring custom SVG header/tile/pill/feedback icons, 1–5 Indonesian & English descriptions (`Lelah`–`Penuh`, `Sangat Tenang`–`Sangat Stres`), live `syncWellnessRatingCard()` updates for dynamic status pills & empathetic feedback messages, spring transitions with `prefers-reduced-motion` / `.reduce-motion` opt-outs, and `sw.js` `lunara-shell-v7` precache. Also fixed legacy `updateMoodHistory()` calls in `forms.journal` and `forms.checkin` (`src/app.js`) to invoke `refreshMoodSummary()` so check-in/journal history updates immediately without error toasts.
 - **Browser QA (`1440×900` & `390×844` on `http://127.0.0.1:4199/?v=10#/mood`):** Tested all 5 `Energi` (`1..5`) and all 5 `Stres` (`1..5`) ratings (immediate status pill & feedback updates), verified `POST /api/mood` `200 OK` check-in submission updates `Riwayat check-in` in-place with `"Check-in disimpan."` toast and restores saved selections (`3` & `2`) after reload, verified `0` horizontal overflow at `390×844` (`374.67px <= 390px`, 5-tile rows with `82px` tap height >= `44px` and readable wrapped `Sangat Tenang` / `Sangat Stres`), verified readability across `blush`, `sage`, and `night` themes, and confirmed `0` console errors and `0` failed requests (`50` tracked).
 - **Automated test suite:** Updated [test/screens.test.js](test/screens.test.js) to assert `lunara-shell-v7`, `/src/wellness-ratings.js` precache, `.wellness-glass-stage`, `[data-rating-card]`, all 10 Indonesian labels, saved state restoration (`4`/`2`), unlogged fallback (`value="" checked`), and `getRatingFeedback()` across levels `1..5`; all **67 of 67** tests pass via `npm test` (`0` fail, `0` skipped).
+
+## Ollama local model comparison
+
+On December 3, 2026, tested Qwen 2.5 0.5B and 1.5B on loopback Ollama 0.32.13 with cloud features disabled. Reused six synthetic English and Indonesian questions for sleep, mood, symptoms, cycle phases, an unrelated topic, and an urgent scenario. Tested the same AI Care adapter and reply routing for both models. The 0.5B findings were also verified through the authenticated companion API with a separate in-memory database.
+
+- The 0.5B model proposed cycle for all five non-urgent questions. The education library corrected four in-scope topics. The unrelated question was incorrectly labeled cycle. Warm response time was 223–240 ms.
+- The 1.5B model classified sleep and mood correctly. The library corrected the symptom and phase topics. The unrelated question was incorrectly labeled cycle. Warm response time was 253–294 ms. The first 1.5B request took 1,645 ms.
+- Both configurations matched five of six expected outcomes. The urgent case bypassed Ollama in both. Each test used synthetic prompts and disabled saved-record context. The running browser preview kept its existing provider configuration.
+- After comparing models, restarted the isolated port 4173 preview with Qwen 2.5 1.5B on loopback port 11435 and the existing demo database. Readiness passed, the existing demo login worked, and a separate synthetic account received provider ollama and topic sleep in 455 ms with no saved-record context.
+
+## AI Care 50-query routing and concurrency test
+
+On December 3, 2026, sent the same 50 distinct synthetic prompts twice through the authenticated AI Care API with Qwen 2.5 1.5B on loopback. The test used a separate in-memory database, 15 synthetic accounts, freshly cleared threads per case, a warmed model, and five bursts of ten distinct users. Prompt-level results were saved locally under data/ai-care-stress-2026-12-03.
+
+| Mode | HTTP 200 | Correct route | Ollama | Library | Safety | Model requests | p50 | p95 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sequential | 50/50 | 43/50 | 28 | 18 | 4 | 43 | 254 ms | 295 ms | 318 ms |
+| Ten concurrent | 50/50 | 41/50 | 3 | 43 | 4 | 5 | 6 ms | 253 ms | 290 ms |
+
+- Context inclusion matched all 100 opt-in and opt-out scenarios. No model call in the two measured runs timed out or threw.
+- The sequential model produced the expected topic for 22 of 43 calls. The concurrent router admitted only five model calls across five bursts. Most requests used the library, which explains the lower median.
+- Two of three urgent cases and both diagnosis boundary cases used the safety path in both runs. Case 48, combining heavy bleeding, darkened vision, and feeling about to collapse, missed the urgent route in both runs. Slang and unrelated prompts also caused routing errors. These are routing checks rather than clinical validation.
+
+## Lumi agent upgrade verification
+
+On December 3, 2026, reran the same 50 synthetic questions through the authenticated API using Qwen 2.5 1.5B with an in-memory SQLite database, 15 synthetic accounts, and one active Ollama call at a time. Reproduce with `node tools/ai-care-stress.mjs data/ai-care-stress-upgrade` after starting the configured local Ollama server. The output directory contains the per-question report and JSON results.
+
+| Mode | HTTP 200 | Correct route | Ollama | Library | Safety | Model calls | p50 | p95 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sequential | 50/50 | 50/50 | 21 | 24 | 5 | 42 | 407 ms | 501 ms | 550 ms |
+| Five bursts of ten | 50/50 | 50/50 | 1 | 44 | 5 | 5 | 11 ms | 373 ms | 450 ms |
+
+- All three urgent cases and both medical-boundary cases in the benchmark bypassed Ollama. Case 48 now reaches the urgent path in both runs. Additional fixtures cover slang, unrelated questions, ambiguity, false-positive controls, an unavailable or busy provider, and a saturated chat quota. All 100 runs matched the expected context permission.
+- Ollama can confirm a supported server-selected topic. Unknown or conflicting proposals use the server decision. The 50/50 result measures combined application routing. The Ollama proposals independently matched 22 of 42 sequential calls.
+- The account-scoped cramp count uses the existing inclusive 30-day wellness window. Automated checks cover duplicate-day entries, both window boundaries, an empty account, another account, declined opt-in, and paused tracking.
+- In the isolated browser QA preview on port 4178, keyboard date selection in Today and Insights switched between symptom, sleep, mood, and general drafts. Saving a mood updated the Today shortcut. Opening a draft focused the composer with the saved-record option unchecked and sent no message. The two clarification chips filled editable text and reset the opt-in. A separately authorized query showed one cramp entry, the date range, and the Insights link.
+- All 74 automated tests passed. The preview on port 4173 was restarted with Qwen 2.5 1.5B and the existing Nara Demo database. Readiness, demo sign-in, and provider configuration were verified.
+
+Clinical review of the escalation wording and language coverage is pending before public release. The results above cover the named test cases.
+
+## Indonesian references in AI Care
+
+Added topic-specific local references for Indonesian replies, retaining the existing international references. Kemenkes and RS M. Djamil cover stress, sleep, consultation-related menstrual changes, and maternal bleeding. Alodokter covers the cycle and its phases. ANTARA News supplements sleep guidance with direct comments from an FKUI–RSCM neurologist. The API supplies curated links from the library.
+
+All 75 automated tests passed. In the isolated port 4178 browser preview, a new Indonesian sleep reply displayed Kemenkes and ANTARA first under Sources, followed by two MedlinePlus links. Port 4173 and port 4178 both passed readiness after restarting with the same preview databases.
+
+## AI Care transparency and public urgent help
+
+The composer separates saving a chat message from including a saved-record summary for a single message. Loopback and hosted renders identify where chat is saved, and answer badges identify topic matching or the LUNARA guide without claiming clinical review. Public entry pages and AI Care provide static urgent-help guidance with a direct link to Kemenkes PSC 119.
+
+The browser QA preview on port 4178 displayed the loopback label, associated consent text, unchecked summary checkbox, and a working disclosure with the 119 link. At 390 CSS px, the screen fit without horizontal overflow, and the send button measured 44 CSS px. The welcome page showed the urgent-help disclosure before accessing the chat. Automated rendering verifies Indonesian text, hosted copy, unauthenticated welcome, login and registration, and paused tracking. All 76 tests passed.
+
+## AI Care QC pass
+
+Verified the current local build with 76 passing automated tests. On the isolated 4178 browser preview, switched the welcome page from English to Indonesian and opened urgent help with the keyboard. In a separate signed-out browser origin, both sign-in and registration displayed and expanded the help panel with the expected PSC 119 telephone link.
+
+On AI Care at 320, 390, and 1280 CSS px there was no horizontal overflow. The 44 px Send button remained above the mobile navigation. A synthetic Indonesian sleep reply showed both local sources and no saved-record summary. With opt-in, the cramp-count reply showed one entry and the checkbox reset after sending. A synthetic urgent message showed the safety badge and no saved-record context.
+
+Reran 50 synthetic prompts sequentially and in five ten-user bursts with Qwen 2.5 1.5B against isolated data. Both modes returned HTTP 200 and the expected route on all 50 prompts, with all five urgent or boundary cases routed to safety. Sequential p95 was 410 ms and burst p95 was 330 ms. Most burst replies used the library. Per-query results and the browser screenshot are under data/ai-care-qc-2026-12-03.

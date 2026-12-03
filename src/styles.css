@@ -1370,6 +1370,11 @@ img { display: block; max-width: 100%; }
 .care-history-pill:has(input:checked) { background: var(--faint); border-color: var(--mauve); color: var(--pressed); }
 .care-lang-pill { padding-inline: .45rem; }
 .care-lang-pill select { border: 0; background: transparent; color: var(--ink); font-size: .78rem; font-weight: 650; cursor: pointer; padding: .2rem .25rem; }
+.medical-help { width: fit-content; max-width: 100%; color: var(--ink); font-size: .84rem; }
+.medical-help summary { display: list-item; min-height: 44px; padding-block: .65rem; cursor: pointer; color: var(--pressed); }
+.medical-help p { max-width: 48rem; margin: 0 0 .5rem; }
+.medical-help a { text-decoration: underline; text-underline-offset: .14em; }
+.care-disclosure { color: var(--subtle); margin: .38rem 0 .18rem; font-size: .76rem; line-height: 1.4; }
 .care-about { margin-left: auto; }
 .care-about[open] { flex: 1 0 100%; margin-left: 0; padding-bottom: .4rem; }
 .care-about p { font-size: .82rem; color: var(--subtle); margin-top: .2rem; }

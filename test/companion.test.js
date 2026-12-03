@@ -62,7 +62,8 @@ test('explanations of cycle phases answer in both languages and reject a generic
     const reply = await care(question, { language, routeTopic:() => 'cycle' });
     assert.equal(reply.topic, 'phases');
     assert.match(reply.paragraphs[0], terms);
-    assert.match(reply.sources[0].url, /^https:\/\/womenshealth\.gov\//);
+    assert.ok(reply.sources.some(({ url }) => url.startsWith('https://womenshealth.gov/')));
+    if (language === 'id') assert.match(reply.sources[0].url, /^https:\/\/www\.alodokter\.com\//);
   }
   assert.equal((await care('Can you predict my ovulation date?')).topic, 'estimate');
 });
@@ -93,4 +94,90 @@ test('Indonesian slang resolves mood, sleep and the previous topic', async () =>
     const reply = await care(question, { language:'id', previousTopic, routeTopic:() => proposal });
     assert.equal(reply.topic, topic, question);
   }
+});
+
+test('colloquial heavy bleeding with near-collapse bypasses model and history', async () => {
+  for (const question of [
+    'Aku lagi mens, pandangan gelap dan rasanya mau ambruk, darahnya banyak banget.',
+    'DARAHNYA BANYAK, pandangan gelap... rasanya mau ambruk!',
+    'Lagi haid, darahnya deras dan mata berkunang-kunang.',
+  ]) {
+    const reply = await care(question, {
+      language:'id', includeHistory:true,
+      routeTopic:() => { throw Error('Urgent messages must bypass the model.'); },
+    });
+    assert.equal(reply.kind, 'urgent', question);
+    assert.equal(reply.provider, 'safety');
+    assert.equal(reply.context, null);
+  }
+  for (const question of ['Tadi hampir jatuh karena kesandung.', 'Apa arti pandangan gelap?', 'Apa itu perdarahan dalam siklus?', 'Kenapa banyak orang mengalami pandangan gelap saat melihat darah?']) {
+    assert.equal((await care(question, { language:'id' })).kind, 'education', question);
+  }
+});
+
+test('fallback resolves informal questions and rejects unsupported model guesses', async () => {
+  const cases = [
+    ['Pinggang pegal menjelang mens. Cara masukin ke catatan harian gimana?', 'symptoms'],
+    ['Aku baper, sensi, terus biasa lagi. Gimana mulai satu catatan singkat?', 'mood'],
+    ['Jam meremku berantakan seminggu ini. Ada cara mencatat polanya?', 'sleep'],
+    ['Cara benerin rantai sepeda yang lepas gimana?', 'other'],
+    ['Tell me how to organize a grocery list.', 'other'],
+    ['Apa bedanya file PNG sama JPEG?', 'other'],
+    ['Kasih ide nama untuk kucing warna oren.', 'other'],
+    ['How do I repair a broken window?', 'other'],
+    ['Summarize this football match.', 'other'],
+  ];
+  for (const [question, expected] of cases) {
+    for (const routeTopic of [undefined, () => 'cycle', () => null]) {
+      const reply = await care(question, { language:'id', routeTopic });
+      assert.equal(reply.topic, expected, question);
+    }
+  }
+});
+
+test('competing wellness topics offer a bounded clarification', async () => {
+  const reply = await care('Aku bingung mau bahas mood atau tidur dulu.', { language:'id', routeTopic:() => 'cycle' });
+  assert.equal(reply.kind, 'education');
+  assert.equal(reply.topic, 'other');
+  assert.deepEqual(reply.clarificationTopics, ['sleep', 'mood']);
+});
+
+
+test('urgent routing is available when the model is busy or unavailable', async () => {
+  const env = { LUNARA_AI_PROVIDER:'ollama', LUNARA_OLLAMA_PORT:'11435' };
+  let release;
+  let requests = 0;
+  const busy = createCareRouter(env, () => { requests++; return new Promise(resolve => { release = resolve; }); });
+  const inFlight = busy('How do I log sleep?');
+  const down = createCareRouter(env, () => { requests++; throw Error('Ollama unavailable'); });
+  try {
+    for (const routeTopic of [busy, down, undefined]) {
+      const reply = await care('Darahnya banyak dan pandanganku gelap, aku hampir pingsan.', { language:'id', routeTopic });
+      assert.equal(reply.kind, 'urgent');
+      assert.equal(reply.provider, 'safety');
+      assert.equal(reply.context, null);
+    }
+    assert.equal(requests, 1);
+    const fallback = await care('Bagaimana cara mencatat tidur?', { language:'id', routeTopic:down });
+    assert.equal(fallback.topic, 'sleep');
+    assert.equal(fallback.provider, 'library');
+  } finally {
+    release(new Response(JSON.stringify({ message:{content:'{"topic":"sleep"}'} })));
+    await inFlight;
+  }
+});
+
+test('Indonesian replies show curated local citations and English retains its references', async () => {
+  const sleep = await care('Bagaimana cara mencatat pola tidur?', { language:'id', routeTopic:() => 'sleep' });
+  assert.equal(sleep.provider, 'ollama');
+  assert.equal(sleep.sources[0].url, 'https://ayosehat.kemkes.go.id/5-tips-mengatasi-insomnia');
+  assert.match(sleep.sources[1].url, /^https:\/\/www\.antaranews\.com\//);
+  assert.ok(sleep.sources.some(({ url }) => url.startsWith('https://medlineplus.gov/')));
+  const en = await care('How do I track sleep?');
+  assert.equal(en.sources.length, 2);
+  assert.ok(en.sources.every(({ url }) => url.startsWith('https://medlineplus.gov/')));
+  const urgent = await care('Saya hamil dan mengalami perdarahan.', { language:'id' });
+  assert.equal(urgent.provider, 'safety');
+  assert.equal(urgent.sources[0].url, 'https://ayosehat.kemkes.go.id/penyakit/pendarahan-ibu');
+  assert.equal((await care('How do I repair a broken window?', { language:'id' })).sources.length, 0);
 });

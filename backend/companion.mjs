@@ -50,8 +50,11 @@ function safety(text) {
   const severePain = /\b(severe|sudden|unbearable|worsening|hebat|berat|parah|mendadak|tak tertahankan)\b.{0,32}\b(pain|cramps?|nyeri|sakit|kram)\b|\b(pain|nyeri|sakit|kram)\b.{0,32}\b(severe|unbearable|hebat|parah|berat)\b/i.test(text);
   const faint = /\b(faint\w*|passed out|dizzy|dizziness|lightheaded|pingsan|nyaris pingsan|pusing berat|berkunang|(?:nyaris|hampir) (?:tumbang|ambruk))\b/i.test(text);
   const chest = /\b(chest pain|short(ness)? of breath|can'?t breathe|trouble breathing|difficulty breathing|sesak|nyeri dada|susah napas|sulit bernapas)\b/i.test(text);
+  const heavyBleeding = /\b(?:(?:darah(?:nya)?|perdarahan(?:nya)?|pendarahan(?:nya)?) (?:sangat |keluar )?(?:banyak|deras)|(?:banyak|deras) (?:darah|perdarahan|pendarahan)|heavy (?:bleeding|blood loss)|bleeding heavily)\b/.test(text);
+  const nearCollapse = /\b(pandangan (?:gelap|menggelap)|(?:rasanya )?(?:mau|udah mau|nyaris|hampir) (?:ambruk|tumbang|pingsan))\b/.test(text);
+  const bleedingWithNearCollapse = heavyBleeding && nearCollapse;
   if (pregnancy && (vaginal || severePain || faint || chest)) return 'maternal';
-  if (chest || (vaginal && (faint || severePain)) || /\b(passed out|fainted|pingsan|soaking.{0,24}(every|per) hour|pembalut.{0,20}(tiap|setiap) jam)\b/i.test(text)
+  if (chest || bleedingWithNearCollapse || (vaginal && (faint || severePain)) || /\b(passed out|fainted|pingsan|soaking.{0,24}(every|per) hour|pembalut.{0,20}(tiap|setiap) jam)\b/i.test(text)
     || /\b(?:pembalut|tampon).{0,24}(?:tembus|penuh|basah).{0,20}(?:tiap|setiap) (?:sejam|satu jam|1 jam)\b/i.test(text)) return 'emergency';
   if (/\b(diagnos\w*|prescrib\w*|dosage|how (many|much).{0,25}(pill|tablet|medicine|mg)|should i take|can i take|what (medicine|medication|drug)|am i pregnant|do i have|is this (cancer|pcos|endometriosis)|safe days|birth control method|dosis|resep|obat apa|minum obat|apakah saya (hamil|kena|punya|menderita)|apakah aku hamil|penyakit apa|hari aman)\b/i.test(text)
     || /\b(?:ini|aku|saya) (?:(?:kena|punya|menderita) )?(?:pcos|endometriosis|kanker)\b(?: (?:ya|kah)\b|\s*\?)/i.test(text)) return 'medical';
@@ -60,15 +63,23 @@ function safety(text) {
 
 function localTopic(text, previous) {
   if (/^(tell me more|more please|and why|why\??|jelas(?:kan|in) lagi(?: dong)?|lebih lanjut|kenapa\??)[?.! ]*$/i.test(text) && allowedTopics.includes(previous)) return previous;
-  if (/\b(my (history|logs|records|summary)|summari[sz]e|saved (logs|records)|riwayat (saya|aku)|catatan (saya|aku)|ringkasan)\b/i.test(text)) return 'history';
+  if (/\b(my (history|logs|records|summary)|saved (logs|records)|riwayat (saya|aku)|catatan (saya|aku)|ringkasan)\b/i.test(text)) return 'history';
   if (/\b(appointment|clinician|visit|consultation|doctor|konsultasi|dokter|tenaga kesehatan)\b/i.test(text)) return 'visit';
-  if (/\b(sleep|bedtime|rested|insomnia|tidur|begadang|istirahat|kebangun|terbangun)\b/i.test(text)) return 'sleep';
-  if (/\b(mood|stress|energy|journal\w*|suasana hati|stres|energi|jurnal|emosi(?:nya)?|mellow)\b/i.test(text)) return 'mood';
-  if (/\b(cramps?|pain|bleeding|symptoms?|bleed|gejala|kram|nyeri|perdarahan|pendarahan)\b/i.test(text)) return 'symptoms';
-  if (/\b(estimat\w*|predict\w*|window|ovulat\w*|fertil\w*|next period|haid berikutnya|perkiraan|estimasi|prediksi|ovulasi|masa subur)\b/i.test(text)) return 'estimate';
+  if (/\b(sleep|bedtime|rested|insomnia|tidur|begadang|istirahat|kebangun|terbangun|jam merem(?:ku)?)\b/i.test(text)) return 'sleep';
+  if (/\b(mood|stress|energy|journal\w*|suasana hati|stres|energi|jurnal|emosi(?:nya)?|mellow|baper|sensi|gampang tersinggung|pengin nangis|pengen nangis)\b/i.test(text)) return 'mood';
+  if (/\b(cramps?|pain|bleeding|symptoms?|bleed|gejala|kram|nyeri|perdarahan|pendarahan|begah|pegal|cenat[- ]cenut)\b/i.test(text)) return 'symptoms';
+  if (/\b(estimat\w*|predict\w*|(?:cycle|period|fertility|ovulation|date|forecast) window|ovulat\w*|fertil\w*|next period|haid berikutnya|perkiraan|estimasi|prediksi|ovulasi|masa subur)\b/i.test(text)) return 'estimate';
   if (/\b(phases? (of|in) (\w+ ){0,4}(cycle|menstruation)|cycle phases?|stages? of (\w+ ){0,4}(cycle|menstruation)|follicular|luteal|fase( fase)? (siklus|haid|menstruasi|folikular|luteal))\b/i.test(text)) return 'phases';
-  if (/\b(periods?|cycle|menstrua\w*|haid|siklus)\b/i.test(text)) return 'cycle';
+  if (/\b(periods?|cycle|menstrua\w*|haid(?:ku|nya)?|mens|siklus(?:ku|nya)?)\b/i.test(text)) return 'cycle';
   return null;
+}
+
+function clarificationFor(text, suggested) {
+  if (!['sleep', 'mood', 'symptoms'].includes(suggested) || !/\b(atau|or)\b/.test(text)) return [];
+  const alternatives = new Set(text.split(/\b(?:atau|or)\b/).map(part => localTopic(part))
+    .filter(topic => ['sleep', 'mood', 'symptoms'].includes(topic)));
+  return alternatives.size === 2 && alternatives.has(suggested)
+    ? [suggested, ...[...alternatives].filter(topic => topic !== suggested)] : [];
 }
 
 function summarize(analysis, language) {
@@ -86,6 +97,28 @@ function summarize(analysis, language) {
   return { asOf, lines };
 }
 
+function crampEntryCount(wellness) {
+  return wellness.symptomCounts.find(({ name }) => name.toLowerCase() === 'cramps')?.count ?? 0;
+}
+
+function summarizeCramps({ asOf, wellness }, language) {
+  const { from, through } = wellness;
+  const label = language === 'id' ? 'Entri kram' : 'Cramp entries';
+  return { asOf, from, through, lines:[label + ': ' + crampEntryCount(wellness)] };
+}
+
+function crampCountCopy(wellness, language) {
+  if (crampEntryCount(wellness)) return language === 'id'
+    ? ['Hitungan ini memakai setiap entri kram yang kamu simpan. Dua entri pada satu tanggal dihitung dua kali.']
+    : ['The count includes each saved cramp entry. Two entries on the same date count twice.'];
+  if (!wellness.symptomCount) return language === 'id'
+    ? ['Belum ada entri kram atau catatan gejala lain dalam rentang ini.']
+    : ['There are no cramp entries or other symptom logs in this date range.'];
+  return language === 'id'
+    ? ['Belum ada entri kram dalam rentang ini. Ada catatan untuk gejala lain.']
+    : ['There are no cramp entries in this date range. Other symptom logs are available.'];
+}
+
 function normalizedQuestion(question) {
   return question.normalize('NFKC').replace(/’/g, "'").trim().toLowerCase();
 }
@@ -96,22 +129,35 @@ export function careSafetyReply(question, language) {
   const entry = careMessages[concern];
   return {
     kind: concern === 'medical' ? 'boundary' : 'urgent',
-    topic: null, provider:'safety', paragraphs:[entry[language]], sources:references(entry.sources), context:null,
+    topic: null, provider:'safety', paragraphs:[entry[language]], sources:references(entry, language), context:null,
   };
 }
 
 export async function answerCare({ question, language, includeHistory, readHistory, previousTopic, routeTopic, safetyReply = careSafetyReply(question, language) }) {
   if (safetyReply) return safetyReply;
   const text = normalizedQuestion(question);
-  const suggested = localTopic(text, previousTopic);
-  const proposed = routeTopic && suggested !== 'history' ? await routeTopic(question) : null;
-  const useModel = proposed && proposed !== 'other' && (!suggested || suggested === proposed);
-  const topic = useModel ? proposed : suggested ?? 'other';
+  const crampCountRequest = /\b(?:kram|cramps?)\b/.test(text)
+    && /\b(?:30 hari|30 days)\b/.test(text)
+    && /\b(?:berapa|how many)\b/.test(text)
+    && /\b(?:mencatat|catat|entri|log|logged|entries)\b/.test(text);
+  const suggested = crampCountRequest ? 'history' : localTopic(text, previousTopic);
+  const clarificationTopics = clarificationFor(text, suggested);
+  const proposed = routeTopic && suggested !== 'history' && !clarificationTopics.length ? await routeTopic(question) : null;
+  const useModel = Boolean(suggested && proposed === suggested && suggested !== 'other');
+  const topic = clarificationTopics.length ? 'other' : suggested ?? 'other';
   const entry = library[topic];
-  const context = includeHistory ? summarize(readHistory(), language) : null;
-  const paragraphs = [...entry[language]];
+  const analysis = includeHistory ? readHistory() : null;
+  const context = analysis ? (crampCountRequest ? summarizeCramps(analysis, language) : summarize(analysis, language)) : null;
+  const paragraphs = clarificationTopics.length
+    ? [language === 'id' ? 'Mana yang ingin kamu bahas dulu?' : 'Which topic would you like to discuss first?']
+    : [...entry[language]];
+  if (crampCountRequest && analysis) {
+    paragraphs.splice(0, paragraphs.length, ...crampCountCopy(analysis.wellness, language));
+  }
   if (topic === 'history' && !context) {
     paragraphs[0] = language === 'en' ? 'Select “Include a summary of my saved records” before sending if you want a personalized summary.' : 'Pilih “Include a summary of my saved records” sebelum mengirim pesan jika ingin menyertakan ringkasan pribadimu.';
   }
-  return { kind:'education', topic, provider:useModel ? 'ollama' : 'library', paragraphs, sources:references(entry.sources), context };
+  return { kind:'education', topic, provider:useModel ? 'ollama' : 'library', paragraphs, sources:references(entry, language), context,
+    ...(clarificationTopics.length ? { clarificationTopics } : {}),
+  };
 }

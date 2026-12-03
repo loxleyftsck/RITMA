@@ -261,7 +261,7 @@ test('Insights keeps the selected day across filters and renders zero sleep and 
   assert.match(markup, /Cramps.*Mild.*&lt;Custom&gt;.*Moderate/s);
   assert.match(markup, /0 h 0 min · Poor/);
   assert.equal([...markup.matchAll(/class="insight-metric-icon"/g)].length, 3);
-  assert.match(markup, /href="#\/companion\?prompt=insights-sleep"/);
+  assert.match(markup, /href="#\/companion\?prompt=insights-symptoms"/);
   const noData = renderScreen(routeFromHash('#/insights'), image, { ...state, account:{ consent:false } });
   assert.match(noData, /No personal insights yet/);
   assert.doesNotMatch(noData, /data-insight="day"/);
@@ -271,7 +271,7 @@ test('Lumi shortcuts open editable education drafts without opting into saved hi
   const state = { ...preview, care:{ status:'ready', turns:[], language:'en' } };
   const markup = renderScreen(routeFromHash('#/companion?prompt=insights-sleep'), image, state);
   assert.match(markup, /name="question"[^>]*>What can I look for in my sleep patterns\?<\/textarea>/);
-  assert.match(markup, /<input type="checkbox" name="history">/);
+  assert.match(markup, /<input type="checkbox" name="history" aria-describedby="care-history-scope">/);
   assert.doesNotMatch(renderScreen(routeFromHash('#/companion?prompt=private-data'), image, state), /private-data/);
 });
 
@@ -631,12 +631,12 @@ test('Lumi AI Care renders redesigned companion sanctuary, contextual follow-ups
     care: { status: 'ready', language: 'en', turns: [] },
     analysis: { cycle: { loggedPeriods: 2, phaseToday: 'follicular', estimatedPhase: { phase: 'follicular' } } },
   });
-  assert.match(emptyEn, /class="care-trust-pill">[\s\S]*Private · On-device/);
+  assert.match(emptyEn, /class="care-trust-pill">[\s\S]*Chat saved on LUNARA’s server/);
   assert.match(emptyEn, /data-mascot-listening="\/assets\/care\/lumi-listening\.gif"/);
   assert.match(emptyEn, /data-mascot-thinking="\/assets\/care\/lumi-thinking\.gif"/);
   assert.match(emptyEn, /class="care-phase-badge">Estimated follicular phase/);
   assert.equal([...emptyEn.matchAll(/class="action secondary care-prompt-card" type="button" data-care-prompt="/g)].length, 4);
-  assert.match(emptyEn, /class="care-history-pill"><input type="checkbox" name="history">/);
+  assert.match(emptyEn, /class="care-history-pill"><input type="checkbox" name="history" aria-describedby="care-history-scope">/);
   assert.match(emptyEn, /<select name="language"/);
 
   const eduTurn = {
@@ -657,7 +657,7 @@ test('Lumi AI Care renders redesigned companion sanctuary, contextual follow-ups
   });
   assert.match(popEn, /data-action="copy-care"/);
   assert.match(popEn, /data-mascot-motion="\/assets\/care\/lumi-wave\.gif"/);
-  assert.match(popEn, /Reviewed guide/);
+  assert.match(popEn, /LUNARA guide/);
   assert.match(popEn, /Saved history included/);
   assert.match(popEn, /class="action secondary care-followup-chip" data-care-followup="/);
   assert.doesNotMatch(popEn, /data-care-prompt=/);
@@ -684,8 +684,8 @@ test('Lumi AI Care renders redesigned companion sanctuary, contextual follow-ups
     care: { status: 'ready', language: 'id', turns: [] },
   });
   assert.match(emptyId, /Lumi · Pendamping kesehatan/);
-  assert.match(emptyId, /Privat · Lokal di perangkat/);
-  assert.match(emptyId, /Sertakan ringkasanku/);
+  assert.match(emptyId, /Chat tersimpan di server LUNARA/);
+  assert.match(emptyId, /Sertakan ringkasan catatan/);
   assert.match(emptyId, /Hai, aku Lumi\./);
 });
 
@@ -1020,4 +1020,50 @@ test('Glassmorphism Energy and Stress rating cards render states, feedback, and 
   const stressCardFive = renderWellnessRatingCard('stress', 5, 'id');
   assert.match(stressCardFive, /value="5"[^>]*checked/);
   assert.match(stressCardFive, /Tidak apa-apa untuk berhenti sejenak dan mencari dukungan\./);
+});
+
+test('Lumi renders two localized clarification chips without checking saved history', () => {
+  const reply = { kind:'education', topic:'other', provider:'library', paragraphs:['Mana yang ingin kamu bahas dulu?'],
+    sources:[], context:null, clarificationTopics:['sleep','mood'] };
+  const state = { ...preview, account:{ consent:true, language:'id' },
+    care:{ status:'ready', turns:[{ question:'Mood atau tidur?', language:'id', reply }] } };
+  const markup = renderScreen(routeFromHash('#/companion'), image, state);
+  assert.equal([...markup.matchAll(/data-care-followup=/g)].length, 2);
+  assert.match(markup, /data-care-followup="Apa yang bisa kulihat dari pola tidurku\?"/);
+  assert.match(markup, /<input type="checkbox" name="history" aria-describedby="care-history-scope">/);
+});
+
+test('Today Lumi draft reflects the chosen day and last successful save', async () => {
+  const { renderTodayCare } = await import('../src/screens.js');
+  const today = '2026-12-03';
+  const yesterday = '2026-12-02';
+  const state = { ...preview, todayWeekDay:yesterday,
+    symptoms:[{ date:today, name:'Cramps' }, { date:yesterday, name:'Cramps' }],
+    moods:[{ date:yesterday, mood:'Calm' }], sleep:[{ date:yesterday, minutes:432 }] };
+  assert.match(renderTodayCare(image,state,today), /href="#\/companion\?prompt=insights-symptoms"/);
+  assert.match(renderTodayCare(image,{ ...state, todayCareEntry:{date:yesterday,topic:'sleep'} },today), /prompt=insights-sleep/);
+  assert.match(renderTodayCare(image,{ ...state, todayWeekDay:'2026-12-01' },today), /prompt=phase/);
+  assert.match(renderTodayCare(image,{ ...state, symptoms:[], sleep:[] },today), /prompt=insights-mood/);
+  assert.match(renderTodayCare(image,{ ...state, symptoms:[] },today), /prompt=insights-sleep/);
+  assert.doesNotMatch(renderTodayCare(image,{ ...state, account:{consent:false} },today), /\?prompt=/);
+});
+
+test('Lumi explains chat storage, per-message consent, and public emergency help', () => {
+  const state = { ...preview, localInstallation:true, account:{consent:true,language:'id'},
+    care:{status:'ready',language:'id',modelConfigured:true,turns:[]} };
+  const ready = renderScreen(routeFromHash('#/companion'), image, state);
+  assert.match(ready, /Chat tersimpan di perangkat ini/);
+  assert.match(ready, /aria-describedby="care-message-storage"/);
+  assert.match(ready, /id="care-message-storage">Pesanmu tersimpan sebagai bagian dari chat/);
+  assert.match(ready, /id="care-history-scope">Centang untuk menyertakan ringkasan catatan hanya pada pesan ini/);
+  assert.match(ready, /<input type="checkbox" name="history" aria-describedby="care-history-scope">/);
+  assert.match(ready, /Model bisa menerima teks pertanyaanmu/);
+  for (const name of ['welcome','login','register']) {
+    const publicMarkup = renderScreen(routeFromHash('#/'+name), image, {...preview,language:'id'});
+    assert.match(publicMarkup, /<summary>Bantuan medis darurat<\/summary>/);
+    assert.match(publicMarkup, /href="tel:119"/);
+  }
+  const paused = renderScreen(routeFromHash('#/companion'), image, {...state,account:{consent:false,language:'id'}});
+  assert.match(paused, /href="tel:119"/);
+  assert.doesNotMatch(paused, /data-form="care"/);
 });

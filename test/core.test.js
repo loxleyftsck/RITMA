@@ -447,7 +447,7 @@ test('AI Care still shows a safety reply after the chat quota without saving an 
     assert.equal(limited.status, 429);
     assert.equal(limited.headers.get('retry-after'), '60');
 
-    const urgent = await send('Aku haid dan nyaris pingsan.');
+    const urgent = await send('Aku lagi mens, pandangan gelap dan rasanya mau ambruk, darahnya banyak banget.');
     assert.equal(urgent.status, 200);
     const { reply, historyUsed } = urgent.json.turns.at(-1);
     assert.equal(reply.kind, 'urgent');
@@ -456,6 +456,57 @@ test('AI Care still shows a safety reply after the chat quota without saving an 
     assert.equal(modelCalls, 12);
     assert.equal((await get()).json.turns.length, 12);
     assert.equal((await send('Bagaimana mencatat tidur?')).status, 429);
+  } finally {
+    await server.close();
+  }
+});
+
+test('AI Care counts cramp entries in the inclusive window only with permission', async () => {
+  const server = await listen(':memory:', () => { throw Error('Saved record requests must bypass the model.'); });
+  const localDate = delta => {
+    const date = new Date();
+    date.setDate(date.getDate() + delta);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  };
+  try {
+    const owner = await server.call('register', { body:registration });
+    const other = await server.call('register', { body:{ ...registration, email:'cramps-other@example.test' } });
+    const empty = await server.call('register', { body:{ ...registration, email:'cramps-empty@example.test' } });
+    for (const session of [owner, other, empty]) {
+      assert.equal((await server.call('preferences', { session, body:setup })).status, 200);
+    }
+    const log = async (session, offset, name = 'Cramps') => {
+      const result = await server.call('symptom', {
+        session, body:{ id:randomUUID(), date:localDate(offset), time:'10:00', name, severity:'Mild' },
+      });
+      assert.equal(result.status, 200);
+    };
+    await log(owner, 0);
+    await log(owner, 0);
+    await log(owner, -29);
+    await log(owner, -30);
+    await log(owner, -3, 'Headache');
+    await log(other, 0);
+    const ask = (session, includeHistory, language = 'id') => server.call('companion', {
+      session, body:{ id:randomUUID(), revision:0, includeHistory, language, question:language === 'id'
+        ? 'Berapa kali aku mencatat kram dalam 30 hari?'
+        : 'How many times did I log cramps in the last 30 days?' },
+    });
+    const result = (await ask(owner, true)).json.turns.at(-1).reply;
+    assert.equal(result.topic, 'history');
+    assert.deepEqual(result.context, {
+      asOf:localDate(0), from:localDate(-29), through:localDate(0),
+      lines:['Entri kram: 3'],
+    });
+    assert.deepEqual((await ask(other, true, 'en')).json.turns.at(-1).reply.context.lines, ['Cramp entries: 1']);
+    const noRecords = (await ask(empty, true)).json.turns.at(-1).reply;
+    assert.deepEqual(noRecords.context.lines, ['Entri kram: 0']);
+    assert.match(noRecords.paragraphs.join(' '), /Belum ada entri kram/i);
+    const noOptIn = (await ask(owner, false)).json.turns.at(-1).reply;
+    assert.equal(noOptIn.context, null);
+    assert.doesNotMatch(noOptIn.paragraphs.join(' '), /Entri kram: 3/);
+    assert.equal((await server.call('privacy/consent', { session:owner, body:{ granted:false } })).status, 200);
+    assert.equal((await ask(owner, true)).status, 403);
   } finally {
     await server.close();
   }
