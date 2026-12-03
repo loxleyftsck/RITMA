@@ -16,6 +16,7 @@ const symptoms = [
   'Cramps', 'Headache', 'Bloating', 'Acne', 'Fatigue',
   'Backache', 'Breast Tenderness', 'Nausea', 'Cravings', 'Spotting', 'Digestive Shift', 'Exercise', 'Discharge',
   'Hot Flashes', 'Night Sweats',
+  'Brain Fog', 'Sensory Overload', 'Irritability', 'Cystic Acne', 'Sugar Cravings',
 ];
 const tracking = ['cycle', 'wellness', 'both'];
 const goalModes = ['cycle', 'ttc', 'pregnancy', 'perimenopause'];
@@ -237,6 +238,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         reminderTime: user.reminder_time ?? null, language: user.ui_language ?? 'en',
         contraceptionMethod: user.contraception_method ?? 'none',
         hormonalNoBleed: Boolean(user.hormonal_no_bleed),
+        irregularMode: Boolean(user.irregular_mode),
         hasPin: Boolean(user.pin_hash),
         consent: Boolean(user.consent_at), onboarded: Boolean(user.onboarding_complete),
         cycleLength: user.cycle_length, periodLength: user.period_length,
@@ -251,6 +253,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       goalMode: records.user.goalMode,
       pregnancyStart: records.user.pregnancyStart,
       hormonalNoBleed: records.user.hormonalNoBleed,
+      irregularMode: records.user.irregularMode,
     };
     return { ...records, analysis:user.consent_at ? analyzeHistory(analysisInput, localDay()) : null };
   }
@@ -412,6 +415,9 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       const hormonalNoBleed = body.hormonalNoBleed === undefined
         ? (user.hormonal_no_bleed ?? 0)
         : Number(body.hormonalNoBleed === true);
+      const irregularMode = body.irregularMode === undefined
+        ? (user.irregular_mode ?? 0)
+        : Number(body.irregularMode === true);
       const pregnancyStart = body.pregnancyStart === undefined
         ? (user.pregnancy_start ?? null)
         : (body.pregnancyStart === null || body.pregnancyStart === '' ? null : date(body.pregnancyStart));
@@ -427,9 +433,9 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       if (complete) validate(body.consent === true || Boolean(user.consent_at), 'Confirm consent before finishing setup.');
       const start = complete && body.lastPeriod ? date(body.lastPeriod) : null;
       transaction(db, () => {
-        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,goal_mode=?,perimenopause_mode=?,ui_language=?,contraception_method=?,hormonal_no_bleed=?,pregnancy_start=?,reminder_time=?,cycle_length=?,period_length=?,
+        db.prepare(`UPDATE users SET name=?,motion=?,tracking=?,goal_mode=?,perimenopause_mode=?,ui_language=?,contraception_method=?,hormonal_no_bleed=?,irregular_mode=?,pregnancy_start=?,reminder_time=?,cycle_length=?,period_length=?,
           consent_at=coalesce(consent_at,?),onboarding_complete=max(onboarding_complete,?) WHERE id=?`)
-          .run(name, Number(body.reduceMotion === true), mode, storedGoalMode, perimenopause, language, contraceptionMethod, hormonalNoBleed, pregnancyStart, reminderTime, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
+          .run(name, Number(body.reduceMotion === true), mode, storedGoalMode, perimenopause, language, contraceptionMethod, hormonalNoBleed, irregularMode, pregnancyStart, reminderTime, cycleLength, periodLength, complete ? new Date(now()).toISOString() : null, Number(complete), user.id);
         if (complete && !user.consent_at) consent(user.id, 'granted');
         if (start && !user.onboarding_complete) {
           db.prepare("INSERT INTO cycles(user_id,start_date,end_date,source) VALUES(?,?,?,'start-only') ON CONFLICT(user_id,start_date) DO NOTHING").run(user.id, start, start);
@@ -644,16 +650,17 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         limit(response, 'partner-view:' + request.socket.remoteAddress, 30);
         const raw = new URL(request.url, 'http://localhost').searchParams.get('token') ?? '';
         validate(/^[A-Za-z0-9_-]{32,64}$/.test(raw), 'Invalid partner share link.');
-        const row = db.prepare(`SELECT u.id, u.name, u.goal_mode, u.perimenopause_mode, u.pregnancy_start, u.consent_at, p.created_at
+        const row = db.prepare(`SELECT u.id, u.name, u.goal_mode, u.perimenopause_mode, u.irregular_mode, u.pregnancy_start, u.consent_at, p.created_at
           FROM partner_shares p JOIN users u ON p.user_id=u.id WHERE p.token=?`).get(sha(raw));
         if (!row || !row.consent_at) throw new ClientError(404, 'Partner summary is unavailable or has been revoked.');
         const goalMode = row.perimenopause_mode ? 'perimenopause' : (row.goal_mode ?? 'cycle');
         const records = trackingRecords(row.id);
-        const analysis = analyzeHistory({ cycles: records.cycles, goalMode, pregnancyStart: row.pregnancy_start ?? null }, localDay());
+        const analysis = analyzeHistory({ cycles: records.cycles, goalMode, pregnancyStart: row.pregnancy_start ?? null, irregularMode: Boolean(row.irregular_mode) }, localDay());
         reply(response, 200, {
           name: row.name,
           sharedAt: row.created_at,
           goalMode,
+          irregularMode: Boolean(row.irregular_mode),
           cycleDay: analysis.cycle.estimatedPhase.cycleDay,
           phase: analysis.cycle.estimatedPhase.phase,
           fertileWindow: (goalMode === 'ttc') ? analysis.cycle.estimatedPhase.fertileWindow : null,

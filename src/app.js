@@ -71,6 +71,17 @@ function setDiscreetStorage(active) {
   } catch {}
 }
 
+function savedCamouflage() {
+  try { return localStorage.getItem('lunara-camouflage') === '1'; } catch { return false; }
+}
+
+function setCamouflageStorage(active) {
+  try {
+    if (active) localStorage.setItem('lunara-camouflage', '1');
+    else localStorage.removeItem('lunara-camouflage');
+  } catch {}
+}
+
 function applyAppearance() {
   const theme = validThemes.has(state.theme) ? state.theme : 'blush';
   document.documentElement.dataset.theme = theme;
@@ -86,7 +97,7 @@ function initialState() {
     kickSession: { kicks: 0, startedAt: null, startedMs: null }, locked: savedLocked(),
     month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', care: { status:'idle', language:'en' },
     report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
-    language: savedLanguage(), theme: savedTheme(), discreet: savedDiscreet(),
+    language: savedLanguage(), theme: savedTheme(), discreet: savedDiscreet(), camouflage: savedCamouflage(),
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission, importPreview: null,
   };
 }
@@ -245,11 +256,14 @@ function render(focusPage = false) {
       <main id="main" class="workspace" data-screen="${route.name}" tabindex="-1">${content}</main>
       <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav></div></div>`;
   }
+  if (route.name !== 'wellness') stopBreathing();
   document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
   const intervalScroll = document.querySelector('[data-interval-scroll]');
   if (intervalScroll) intervalScroll.scrollLeft = intervalScroll.scrollWidth;
   const heading = document.querySelector('#page-title');
-  document.title = route.name === 'welcome' ? 'LUNARA' : `${heading.textContent} | LUNARA`;
+  document.title = state.camouflage
+    ? 'Daily Notes'
+    : (route.name === 'welcome' ? 'LUNARA' : `${heading.textContent} | LUNARA`);
   if (route.name === 'welcome') {
     const stage = document.querySelector('[data-welcome-stage]');
     const heroFrame = document.querySelector('[data-hero-parallax]');
@@ -352,7 +366,7 @@ function symptomModal(selectedDate) {
   const time = localTime();
   const routeName = routeFromHash(location.hash).name;
   const quick = routeName === 'home';
-  modal('Log a symptom', symptomForm({ today:dateKey(new Date()), time, quick, selectedDate }), 'editorial/today-symptoms');
+  modal(t('Log a symptom', languageOf(state)), symptomForm({ today:dateKey(new Date()), time, quick, selectedDate, lang: languageOf(state) }), 'editorial/today-symptoms');
   dialog.dataset.weekEntry = String(Boolean(selectedDate && routeName === 'home'));
   dialog.dataset.cycleEntry = String(Boolean(selectedDate && routeName === 'cycle'));
 }
@@ -613,6 +627,14 @@ const actions = {
     document.querySelector('[data-action="toggle-discreet"]')?.focus({ preventScroll: true });
     notify(state.discreet ? 'Privacy blur enabled.' : 'Privacy blur disabled.');
   },
+  'toggle-camouflage': () => {
+    state.camouflage = !state.camouflage;
+    setCamouflageStorage(state.camouflage);
+    render();
+    document.querySelector('[data-action="toggle-camouflage"]')?.focus({ preventScroll: true });
+    notify(t(state.camouflage ? 'Camouflage enabled.' : 'Camouflage disabled.', languageOf(state)));
+  },
+  'toggle-breathing': control => toggleBreathing(control),
   'set-language': control => {
     const lang = control.dataset.language === 'id' ? 'id' : 'en';
     state.language = lang;
@@ -625,6 +647,7 @@ const actions = {
       name: state.name,
       tracking: state.account.tracking,
       reduceMotion: state.reduceMotion,
+      irregularMode: Boolean(state.account.irregularMode),
       cycleLength: state.account.cycleLength ?? null,
       periodLength: state.account.periodLength ?? null,
       language: next,
@@ -810,7 +833,7 @@ function showSavedMood(control) {
     option.setAttribute('aria-pressed', String(option.dataset.mood === state.mood));
   }
   const hero = document.querySelector('[data-mood-hero]');
-  if (hero) hero.innerHTML = moodPortrait(image, state.mood);
+  if (hero) hero.innerHTML = moodPortrait(image, state.mood, languageOf(state));
   const frames = [
     { transform:'translateY(3px) scale(.9)', opacity:.7 },
     { transform:'translateY(-2px) scale(1.07)', opacity:1, offset:.57 },
@@ -1050,11 +1073,12 @@ dialog.addEventListener('invalid', event => {
 
 function preferences(data) {
   return {
-    name: data.get('name') ?? state.name, tracking: data.get('tracking'),
+    name: data.get('name') ?? state.name, tracking: data.get('tracking') ?? state.account?.tracking ?? 'both',
     goalMode: data.get('goalMode') ?? state.account?.goalMode ?? 'cycle',
     language: data.get('language') ?? state.account?.language ?? state.language ?? 'en',
     contraceptionMethod: data.get('contraceptionMethod') ?? state.account?.contraceptionMethod ?? 'none',
     hormonalNoBleed: data.has('hormonalNoBleed'),
+    irregularMode: data.has('irregularMode'),
     pregnancyStart: data.get('pregnancyStart') || null,
     reminderTime: data.get('reminderTime') || null,
     cycleLength: optionalNumber(data.get('cycleLength')), periodLength: optionalNumber(data.get('periodLength')),
@@ -1489,6 +1513,68 @@ window.addEventListener('hashchange', () => {
   }
 });
 
+let breathingInterval = null;
+const breathingPhases = [
+  ['inhale', 'Inhale softly…', 4],
+  ['hold', 'Hold gently…', 7],
+  ['exhale', 'Exhale slowly…', 8],
+];
+
+function stopBreathing() {
+  clearInterval(breathingInterval);
+  breathingInterval = null;
+  const orb = document.querySelector('[data-breathing-orb]');
+  const timer = document.querySelector('[data-breathing-timer]');
+  const cue = document.querySelector('[data-breathing-cue]');
+  const btn = document.querySelector('[data-action="toggle-breathing"]');
+  const lang = languageOf(state);
+  if (orb) orb.className = 'breathing-orb';
+  if (timer) timer.textContent = '4-7-8';
+  if (cue) cue.textContent = t('Inhale 4s · Hold 7s · Exhale 8s to gently ease tension and cramps.', lang);
+  if (btn) {
+    btn.setAttribute('aria-pressed', 'false');
+    btn.textContent = t('Start breathing', lang);
+  }
+}
+
+function toggleBreathing(btn) {
+  if (breathingInterval) { stopBreathing(); return; }
+  const lang = languageOf(state);
+  const orb = document.querySelector('[data-breathing-orb]');
+  const timer = document.querySelector('[data-breathing-timer]');
+  const cue = document.querySelector('[data-breathing-cue]');
+  const roundsEl = document.querySelector('[data-breathing-rounds]');
+  if (!orb || !timer || !cue) return;
+  let phaseIdx = 0;
+  let left = breathingPhases[0][2];
+  let rounds = Number(roundsEl?.dataset.rounds ?? 0);
+  const paint = () => {
+    const [cls, cueKey] = breathingPhases[phaseIdx];
+    orb.className = `breathing-orb is-${cls}`;
+    timer.textContent = `${left}s`;
+    cue.textContent = t(cueKey, lang);
+  };
+  btn.setAttribute('aria-pressed', 'true');
+  btn.textContent = t('Stop breathing', lang);
+  paint();
+  breathingInterval = setInterval(() => {
+    if (!orb.isConnected) { stopBreathing(); return; }
+    left--;
+    if (left <= 0) {
+      phaseIdx = (phaseIdx + 1) % breathingPhases.length;
+      if (phaseIdx === 0) {
+        rounds++;
+        if (roundsEl) {
+          roundsEl.dataset.rounds = String(rounds);
+          roundsEl.textContent = `${rounds} ${t('rounds', lang)}`;
+        }
+      }
+      left = breathingPhases[phaseIdx][2];
+    }
+    paint();
+  }, 1000);
+}
+
 function checkReminder() {
   if (!state.account?.consent || !state.account?.reminderTime || state.notificationPermission !== 'granted') return;
   const key = 'lunara-reminder:' + state.account.id;
@@ -1497,13 +1583,16 @@ function checkReminder() {
   const now = new Date();
   if (!reminderDue(state.account.reminderTime, now, lastNotified)) return;
   try { localStorage.setItem(key, dateKey(now)); } catch {}
-  const options = { body: t('Time for your daily check-in.', languageOf(state)), icon: '/assets/brand/logo-mark.svg', tag: 'lunara-daily' };
+  const lang = languageOf(state);
+  const noteTitle = state.camouflage ? 'Daily Notes' : 'LUNARA';
+  const noteBody = t(state.camouflage ? 'Time for your daily note.' : 'Time for your daily check-in.', lang);
+  const options = { body: noteBody, icon: '/assets/brand/logo-mark.svg', tag: 'lunara-daily' };
   if (navigator.serviceWorker) {
-    navigator.serviceWorker.ready.then(reg => reg.showNotification('LUNARA', options)).catch(() => {
-      if (typeof Notification !== 'undefined') new Notification('LUNARA', options);
+    navigator.serviceWorker.ready.then(reg => reg.showNotification(noteTitle, options)).catch(() => {
+      if (typeof Notification !== 'undefined') new Notification(noteTitle, options);
     });
   } else if (typeof Notification !== 'undefined') {
-    new Notification('LUNARA', options);
+    new Notification(noteTitle, options);
   }
 }
 
@@ -1528,3 +1617,5 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
+window.addEventListener('offline', () => notify('Offline mode · cached screens remain available.'));
+window.addEventListener('online', () => notify('Back online.'));

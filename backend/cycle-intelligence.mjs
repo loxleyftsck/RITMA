@@ -541,7 +541,29 @@ function habitsSummary(habits = [], medications = [], today) {
   };
 }
 
-export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [], fertility = [], habits = [], medications = [], kicks = [], goalMode = 'cycle', pregnancyStart = null, hormonalNoBleed = false }, asOf) {
+function computeLutealShift(correlations) {
+  const fol = correlations?.averagesByPhase?.follicular;
+  const lut = correlations?.averagesByPhase?.luteal;
+  if (!lut || (!lut.days && !lut.moodCounts?.length)) return { detected: false };
+  const lutMoodTotal = (lut.moodCounts ?? []).reduce((s, m) => s + m.count, 0);
+  const lutLowCount = (lut.moodCounts ?? [])
+    .filter(m => m.name === 'Low' || m.name === 'Tired' || m.name === 'Tender')
+    .reduce((s, m) => s + m.count, 0);
+  const lutealLowShare = lutMoodTotal > 0 ? Math.round((lutLowCount / lutMoodTotal) * 100) / 100 : 0;
+  const hasStressJump = typeof lut.stress === 'number' && typeof fol?.stress === 'number' && (lut.stress - fol.stress) >= 0.8;
+  const hasLowShare = lutMoodTotal >= 2 && lutealLowShare >= 0.5;
+  const detected = Boolean(lutMoodTotal >= 1 && fol && (hasStressJump || hasLowShare));
+  return {
+    detected,
+    lutealStress: lut.stress ?? null,
+    follicularStress: fol?.stress ?? null,
+    lutealLowShare,
+    lutealDays: lut.days ?? 0,
+    follicularDays: fol?.days ?? 0,
+  };
+}
+
+export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [], fertility = [], habits = [], medications = [], kicks = [], goalMode = 'cycle', pregnancyStart = null, hormonalNoBleed = false, irregularMode = false }, asOf) {
   const today = dayNumber(asOf);
   if (today === null) throw new TypeError('Provide a valid local calendar date');
   const { records, needsReview } = normalizeCycles(cycles, today);
@@ -550,9 +572,14 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
   const recent = intervals.slice(-HISTORY_SIZE);
   const closed = records.filter(record => record.hasDuration);
   const suppressed = Boolean(hormonalNoBleed);
-  const next = suppressed ? { status: 'hormonal-suppression' } : estimate(recent, latest, today, needsReview || interrupted);
+  const irregular = Boolean(irregularMode) && !suppressed;
+  const next = suppressed
+    ? { status: 'hormonal-suppression' }
+    : irregular
+      ? { status: 'irregular-mode' }
+      : estimate(recent, latest, today, needsReview || interrupted);
   const recorded = closed.some(record => record.start <= today && today <= record.end) || latest?.start === today;
-  const estimated = !suppressed && next.status === 'estimated' && next.from <= asOf && asOf <= next.to;
+  const estimated = !suppressed && !irregular && next.status === 'estimated' && next.from <= asOf && asOf <= next.to;
   const medianDays = median(intervals.map(entry => entry.days));
   const medianPeriodDays = median(closed.map(entry => entry.end - entry.start + 1));
   const wellness = wellnessSummary({ moods, symptoms, sleep }, today);
@@ -565,6 +592,7 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
     asOf,
     goalMode,
     hormonalNoBleed: suppressed,
+    irregularMode: irregular,
     pregnancy: goalMode === 'pregnancy' ? estimatePregnancy(pregnancyStart, today) : null,
     cycle: {
       loggedPeriods: records.length,
@@ -586,6 +614,7 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
     },
     fertility: fertilitySummary(fertility, today),
     correlations,
+    lutealShift: computeLutealShift(correlations),
     stories: buildStories({ recent, medianDays, consistency, correlations, moods, sleep }),
     perimenopause: perimenopauseTrend(symptoms, sleep, today),
     habitsSummary: habitsSummary(habits, medications, today),

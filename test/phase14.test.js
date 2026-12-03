@@ -98,10 +98,42 @@ test('analyzeHistory computes phase correlations, irregularity flags, hormonal s
   assert.equal(suppressed.cycle.estimatedPhase.phase, 'undetermined');
 });
 
+import { openDatabase } from '../backend/db.mjs';
+
 test('i18n translates key Phase 14 and secondary screen strings into Indonesian', () => {
   assert.equal(t('Habits & meds', 'en'), 'Habits & meds');
   assert.equal(t('Habits & meds', 'id'), 'Kebiasaan & obat');
   assert.equal(t('Last 7 days', 'id'), '7 hari terakhir');
   assert.equal(t('Fetal kick counter', 'id'), 'Penghitung gerakan janin');
   assert.equal(t('Unlock LUNARA', 'id'), 'Buka LUNARA');
+  assert.equal(t('4-7-8 Calm Breathing Ritual', 'id'), 'Ritual Napas Tenang 4-7-8');
+});
+
+test('KOMPE: schema v8 migration adds irregular_mode and analyzeHistory handles irregularMode and lutealShift', () => {
+  const db = openDatabase(':memory:');
+  try {
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 8);
+    const cols = db.prepare('PRAGMA table_info(users)').all().map(c => c.name);
+    assert.ok(cols.includes('irregular_mode'));
+  } finally {
+    db.close();
+  }
+
+  const cycles = [
+    { start: '2026-08-01', end: '2026-08-05', source: 'range' },
+    { start: '2026-08-29', end: '2026-09-02', source: 'range' },
+    { start: '2026-09-26', end: '2026-09-30', source: 'range' },
+    { start: '2026-10-24', end: '2026-10-28', source: 'range' },
+  ];
+  const moods = [
+    { date: '2026-11-01', mood: 'Calm', energy: 4, stress: 1 }, // follicular
+    { date: '2026-11-15', mood: 'Tired', energy: 2, stress: 4 }, // luteal
+    { date: '2026-11-17', mood: 'Low', energy: 2, stress: 4 }, // luteal
+  ];
+  const analysis = analyzeHistory({ cycles, moods, irregularMode: true }, '2026-11-20');
+  assert.equal(analysis.irregularMode, true);
+  assert.equal(analysis.cycle.next.status, 'irregular-mode');
+  assert.equal(analysis.lutealShift.detected, true);
+  assert.ok(analysis.lutealShift.lutealStress >= 4);
+  assert.ok(analysis.lutealShift.lutealLowShare >= 0.5);
 });

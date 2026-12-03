@@ -1,5 +1,25 @@
-const CACHE_NAME = 'lunara-shell-v2';
-const SHELL_ASSETS = ['/', '/manifest.json', '/src/styles.css', '/src/app.js', '/assets/brand/logo-mark.svg'];
+const CACHE_NAME = 'lunara-shell-v3';
+const SHELL_ASSETS = [
+  '/',
+  '/manifest.json',
+  '/src/styles.css',
+  '/src/app.js',
+  '/src/screens.js',
+  '/src/components.js',
+  '/src/i18n.js',
+  '/src/motion.js',
+  '/src/report-data.js',
+  '/src/wellness-data.js',
+  '/src/pregnancy-data.js',
+  '/src/reminders.js',
+  '/src/health-import.js',
+  '/assets/catalog.json',
+  '/assets/brand/logo-primary.svg',
+  '/assets/brand/logo-mark.svg',
+  '/assets/brand/logo-dark.svg',
+  '/assets/fonts/fraunces-latin.woff2',
+  '/assets/fonts/plus-jakarta-sans-latin.woff2',
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting()));

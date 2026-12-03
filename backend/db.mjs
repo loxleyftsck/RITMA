@@ -9,7 +9,7 @@ export function openDatabase(file, key = null) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version > 7) throw new Error('Unsupported LUNARA database version');
+    if (version > 8) throw new Error('Unsupported LUNARA database version');
     if (version === 0) db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, recovery TEXT NOT NULL,
@@ -145,6 +145,10 @@ export function openDatabase(file, key = null) {
         PRIMARY KEY(user_id, id)
       ) STRICT;
       PRAGMA user_version=7;
+    `);
+    if (version < 8) db.exec(`
+      ALTER TABLE users ADD COLUMN irregular_mode INTEGER NOT NULL DEFAULT 0;
+      PRAGMA user_version=8;
     `);
     db.exec('COMMIT');
   } catch (error) {

@@ -678,3 +678,66 @@ test('Lumi AI Care renders redesigned companion sanctuary, contextual follow-ups
   assert.match(emptyId, /Sertakan ringkasanku/);
   assert.match(emptyId, /Hai, aku Lumi\./);
 });
+
+test('KOMPE 1-3: offline sw assets, progressive setup, camouflage, PMDD luteal shift, Partner Care card, 4-7-8 breathing, and ID UI', async () => {
+  const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  for (const required of ['/src/screens.js', '/src/i18n.js', '/assets/catalog.json', '/assets/fonts/fraunces-latin.woff2']) {
+    assert.ok(swSource.includes(required), `Service worker missing ${required}`);
+  }
+
+  const setupHtml = renderScreen(routeFromHash('#/onboarding'), image, {
+    ...preview,
+    step: 4,
+    account: { consent: false, goalMode: 'cycle', tracking: 'both' },
+  });
+  assert.match(setupHtml, /class="setup-optional"/);
+  assert.match(setupHtml, /name="irregularMode"/);
+  assert.match(setupHtml, /name="lastPeriod"/);
+
+  const settingsHtml = renderScreen(routeFromHash('#/settings'), image, {
+    ...preview,
+    camouflage: true,
+    account: { consent: true, irregularMode: true },
+  });
+  assert.match(settingsHtml, /data-action="toggle-camouflage" aria-pressed="true"/);
+  assert.match(settingsHtml, /name="irregularMode" checked/);
+
+  const insightsPmdd = renderScreen(routeFromHash('#/insights'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    analysis: {
+      cycle: { loggedPeriods: 2, intervals: [{ from: '2026-10-01', to: '2026-10-29', days: 28 }] },
+      wellness: { from: '2026-10-01', through: '2026-10-30', moodDays: 3, symptomCount: 0, symptomDays: 0, sleepMinutes: { count: 0, average: null } },
+      correlations: { symptomsByPhase: {}, averagesByPhase: { luteal: { energy: 2, stress: 4, sleepHours: 6.5, days: 2, dominantMood: 'Low' } } },
+      lutealShift: { detected: true, lutealStress: 4, follicularStress: 1, lutealLowShare: 1 },
+    },
+  });
+  assert.match(insightsPmdd, /class="surface prose luteal-shift-card"/);
+  assert.match(insightsPmdd, /Pergeseran mood &amp; stres fase luteal|Pergeseran mood & stres fase luteal/);
+
+  const partnerView = renderScreen(routeFromHash('#/partner?token=sampletoken1234567890123456789012'), image, {
+    ...preview,
+    partnerView: { name: 'Nara', phase: 'luteal', cycleDay: 22, disclaimer: 'Estimate only.' },
+  });
+  assert.match(partnerView, /class="surface prose partner-care-card"/);
+  assert.match(partnerView, /cycle\/luteal\.webp/);
+  assert.match(partnerView, /How to support her today/);
+  assert.match(partnerView, /Journals, raw symptoms, and private notes are never shared\./);
+
+  const wellnessId = renderScreen(routeFromHash('#/wellness'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+  });
+  assert.match(wellnessId, /data-breathing-widget/);
+  assert.match(wellnessId, /data-action="toggle-breathing"/);
+  assert.match(wellnessId, /Ritual Napas Tenang 4-7-8/);
+  assert.match(wellnessId, /Mulai napas tenang/);
+
+  const symHtml = renderScreen(routeFromHash('#/symptoms'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    symptoms: [{ date: '2026-12-01', time: '09:00', name: 'Brain Fog', severity: 'Mild' }],
+  });
+  assert.match(symHtml, /Sulit fokus \(Brain fog\)/);
+  assert.match(symHtml, /Ringan/);
+});
