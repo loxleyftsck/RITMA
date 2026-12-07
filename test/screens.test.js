@@ -7,6 +7,7 @@ import { CYCLE_SYNC_PHASES, getCycleSyncPlan, resolveSyncPhase } from '../src/cy
 import { COMPANION_SCENES, MOOD_SCENE_CATALOG, SPIRIT_MOODS, MOOD_COMPANION_CONFIG, getCompanionScene, moodAssetSlug, normalizeSpiritMood, renderMoodCompanion, renderSpiritRig } from '../src/mood-companion.js';
 import { SYMPTOM_VISUALS, renderSymptomIcon, renderSymptomPreview } from '../src/symptom-visuals.js';
 import { getRatingFeedback, renderWellnessRatingCard } from '../src/wellness-ratings.js';
+import { renderOpeningSplash } from '../src/opening-loader.js';
 import { appServer } from '../server.mjs';
 import { analyzeHistory } from '../backend/cycle-intelligence.mjs';
 
@@ -754,7 +755,7 @@ test('KOMPE 1-3: offline sw assets, progressive setup, camouflage, PMDD luteal s
 
 test('KOMPE 4: Cycle Syncing module, Home coaching card, Wellness 4-phase explorer, Lumi prefill, ID UI, and sw precache', async () => {
   const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(swSource, /lunara-shell-v7/);
+  assert.match(swSource, /lunara-shell-v8/);
   assert.ok(swSource.includes('/src/cycle-sync-data.js'));
 
   assert.equal(resolveSyncPhase({ cycle: { phaseToday: 'recorded-menstrual-day' } }, { consent: true }, false), 'menstrual');
@@ -822,7 +823,7 @@ test('KOMPE 4: Cycle Syncing module, Home coaching card, Wellness 4-phase explor
 
 test('Mood Companion renders all 5 animated 24-frame 3D spirits, reduced motion fallback, empty/restored states, and GIF endpoints', async () => {
   const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(swSource, /lunara-shell-v7/);
+  assert.match(swSource, /lunara-shell-v8/);
   assert.ok(swSource.includes('/src/mood-companion.js'));
 
   const expectedMessages = {
@@ -884,7 +885,7 @@ test('Mood Companion renders all 5 animated 24-frame 3D spirits, reduced motion 
 
 test('Symptom Visuals renders unique animated illustrations for all 21 symptoms, live preview, history badges, and sw precache', async () => {
   const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(swSource, /lunara-shell-v7/);
+  assert.match(swSource, /lunara-shell-v8/);
   assert.ok(swSource.includes('/src/symptom-visuals.js'));
   assert.ok(swSource.includes('/src/wellness-ratings.js'));
 
@@ -1119,4 +1120,50 @@ test('Interactive Mood Companion renders 25 mood-unique 60fps scenes, trigger di
   const reducedHero = renderMoodCompanion(image, 'Tired', { lang: 'id', reduceMotion: true });
   assert.match(reducedHero, /data-action="play-companion-scene"/);
   assert.match(reducedHero, /src="\/assets\/mood\/tired\.webp"/);
+});
+
+test('Opening splash & loading screen renders 60fps Glassmorphism shell, CSP-safe boot script, and sw precache', async () => {
+  const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.match(swSource, /lunara-shell-v8/);
+  assert.ok(swSource.includes('/src/boot.js'));
+  assert.ok(swSource.includes('/src/opening-loader.js'));
+
+  const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(indexHtml, /<script src="\/src\/boot\.js"><\/script>/);
+  assert.doesNotMatch(indexHtml, /<script>(?![^<]*src=)/);
+  assert.match(indexHtml, /class="lunara-opening"/);
+
+  const idSplash = renderOpeningSplash({ lang: 'id' });
+  assert.match(idSplash, /aria-busy="true"/);
+  assert.match(idSplash, /class="opening-medallion"/);
+  assert.match(idSplash, /class="opening-orbit"/);
+  assert.equal((idSplash.match(/class="opening-pearl /g) ?? []).length, 4);
+  assert.match(idSplash, /class="opening-brand-svg"/);
+  assert.match(idSplash, /class="opening-loader-track"/);
+  assert.match(idSplash, /Pahami tubuhmu\. Ikuti ritmemu\./);
+  assert.match(idSplash, /Menyiapkan ruang pribadimu…/);
+  assert.match(idSplash, /Privat · Lokal di perangkat/);
+
+  const enSplash = renderOpeningSplash({ lang: 'en', reduceMotion: true });
+  assert.match(enSplash, /class="lunara-opening is-reduced"/);
+  assert.match(enSplash, /Understand your body\. Own your rhythm\./);
+  assert.match(enSplash, /Preparing your private space…/);
+
+  const errSplash = renderOpeningSplash({ lang: 'id', error: true });
+  assert.match(errSplash, /class="lunara-opening is-error"/);
+  assert.doesNotMatch(errSplash, /aria-busy="true"/);
+  assert.match(errSplash, /id="retry"/);
+
+  const srv = appServer();
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve));
+  const { port } = srv.address();
+  try {
+    for (const file of ['/src/boot.js', '/src/opening-loader.js']) {
+      const res = await fetch(`http://127.0.0.1:${port}${file}`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type'), /text\/javascript/);
+    }
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+  }
 });

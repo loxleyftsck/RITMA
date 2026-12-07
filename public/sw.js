@@ -1,13 +1,15 @@
-const CACHE_NAME = 'lunara-shell-v7';
+const CACHE_NAME = 'lunara-shell-v8';
 const SHELL_ASSETS = [
   '/',
   '/manifest.json',
   '/src/styles.css',
+  '/src/boot.js',
   '/src/app.js',
   '/src/screens.js',
   '/src/components.js',
   '/src/i18n.js',
   '/src/motion.js',
+  '/src/opening-loader.js',
   '/src/cycle-sync-data.js',
   '/src/mood-companion.js',
   '/src/symptom-visuals.js',

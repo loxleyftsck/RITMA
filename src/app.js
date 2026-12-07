@@ -12,6 +12,7 @@ import { renderSymptomPreview } from './symptom-visuals.js';
 import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayCare, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 import { getRatingFeedback } from './wellness-ratings.js';
+import { renderOpeningSplash } from './opening-loader.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -1829,16 +1830,30 @@ function checkReminder() {
 }
 
 async function start() {
-  app.innerHTML = '<main id="main" class="loading" tabindex="-1" aria-busy="true"><p role="status">Loading LUNARA…</p><div class="skeleton" aria-hidden="true"></div></main>';
+  const initialReduced = !motionAllowed();
+  app.innerHTML = renderOpeningSplash({ lang: languageOf(state), reduceMotion: initialReduced });
+  const bootStart = performance.now();
   try {
     const [response] = await Promise.all([fetch('/assets/catalog.json', { cache:'no-cache' }), api('session')]);
     if (!response.ok) throw new Error('Asset catalog unavailable');
     image = createImage(await response.json());
+    if (motionAllowed()) {
+      const elapsed = performance.now() - bootStart;
+      const minShowcaseMs = 900;
+      if (elapsed < minShowcaseMs) {
+        await new Promise(resolve => setTimeout(resolve, minShowcaseMs - elapsed));
+      }
+      const splash = app.querySelector('[data-opening-splash]');
+      if (splash) {
+        splash.classList.add('is-exiting');
+        await new Promise(resolve => setTimeout(resolve, 290));
+      }
+    }
     render();
     checkReminder();
   } catch {
-    app.innerHTML = `<main id="main" tabindex="-1" class="loading"><h1>LUNARA couldn’t load</h1><p>Reload to try again.</p><button class="action primary" type="button" id="retry">Reload</button></main>`;
-    document.querySelector('#retry').addEventListener('click', start, { once: true });
+    app.innerHTML = renderOpeningSplash({ lang: languageOf(state), reduceMotion: !motionAllowed(), error: true });
+    document.querySelector('#retry')?.addEventListener('click', start, { once: true });
   }
 }
 
