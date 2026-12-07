@@ -7,7 +7,7 @@ import {
   observeReveals, runAnimation, staggerReveal, successState, toastEnter,
 } from './motion.js';
 import { reminderDue } from './reminders.js';
-import { normalizeSpiritMood, renderSpiritRig } from './mood-companion.js';
+import { getCompanionScene, normalizeSpiritMood, renderSpiritRig } from './mood-companion.js';
 import { renderSymptomPreview } from './symptom-visuals.js';
 import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayCare, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
@@ -26,6 +26,12 @@ const activeMotion = new WeakMap();
 let mascotPlayback = 0;
 let cleanupParallax = null;
 let cleanupReveals = null;
+let companionSceneCursor = 0;
+let companionResetTimer = null;
+let companionTapTimestamps = [];
+let companionHoldTimer = null;
+let companionHoldTriggered = false;
+let companionLookRaf = 0;
 
 function savedLanguage() {
   try { return localStorage.getItem('lunara-language') === 'id' ? 'id' : 'en'; } catch { return 'en'; }
@@ -841,6 +847,21 @@ const actions = {
     setLumiMood('wave');
     burstCelebration(control, 'blush');
   },
+  'play-companion-scene': control => {
+    if (companionHoldTriggered) {
+      companionHoldTriggered = false;
+      return;
+    }
+    const now = Date.now();
+    companionTapTimestamps = companionTapTimestamps.filter(ts => now - ts <= 1200);
+    companionTapTimestamps.push(now);
+    if (companionTapTimestamps.length >= 3) {
+      companionTapTimestamps = [];
+      triggerCompanionScene(control, { trigger: 'combo' });
+      return;
+    }
+    triggerCompanionScene(control, { trigger: 'tap' });
+  },
   'copy-care': async control => {
     const article = control.closest('.care-answer');
     if (!article) return;
@@ -940,11 +961,55 @@ function refreshMoodSummary() {
   else summary.replaceWith(updated);
 }
 
+function triggerCompanionScene(controlOrCompanion, { trigger = 'tap', overrideScene = '' } = {}) {
+  const companion = controlOrCompanion?.closest?.('.mood-companion')
+    ?? document.querySelector('.mood-companion');
+  if (!companion) return;
+  const rig = companion.querySelector('[data-spirit-rig]');
+  const bubble = companion.querySelector('[data-companion-bubble]');
+  const triggerBtn = companion.querySelector('[data-companion-trigger]') ?? companion;
+  const { scene, durationMs, celebrate, message } = getCompanionScene(
+    companion.dataset.companionMood,
+    companionSceneCursor,
+    { trigger, overrideScene, lang: languageOf(state) },
+  );
+  if (trigger === 'tap' && !overrideScene) companionSceneCursor++;
+
+  clearTimeout(companionResetTimer);
+  companion.dataset.activeScene = 'idle';
+  if (rig) rig.dataset.scene = 'idle';
+  void companion.offsetWidth;
+  companion.dataset.activeScene = scene;
+  if (rig) rig.dataset.scene = scene;
+
+  if (bubble) {
+    const bubbleLine = bubble.querySelector('p');
+    if (bubbleLine) bubbleLine.textContent = message;
+    if (motionAllowed()) reveal(bubble, { y: -3, duration: 180 });
+  }
+  if (motionAllowed() && celebrate) {
+    burstCelebration(triggerBtn, celebrate);
+  }
+
+  companionResetTimer = setTimeout(() => {
+    if (!companion.isConnected) return;
+    companion.dataset.activeScene = 'idle';
+    if (rig) rig.dataset.scene = 'idle';
+    const currentBubble = companion.querySelector('[data-companion-bubble]');
+    const currentLine = currentBubble?.querySelector('p');
+    if (currentBubble && currentLine && currentBubble.dataset.defaultMessage) {
+      currentLine.textContent = currentBubble.dataset.defaultMessage;
+      if (motionAllowed()) reveal(currentBubble, { y: 2, duration: 170 });
+    }
+  }, durationMs);
+}
+
 function syncWellnessRatingCard(input) {
   const card = input.closest('[data-rating-card]');
   if (!card) return;
   const rawValue = input.value ?? '';
-  const feedback = getRatingFeedback(input.name, rawValue ? Number(rawValue) : null, languageOf(state));
+  const numericValue = rawValue ? Number(rawValue) : null;
+  const feedback = getRatingFeedback(input.name, numericValue, languageOf(state));
   card.dataset.ratingValue = rawValue;
   const pill = card.querySelector('[data-rating-pill]');
   const pillText = card.querySelector('[data-rating-pill-text]');
@@ -959,9 +1024,19 @@ function syncWellnessRatingCard(input) {
     if (pill) reveal(pill, { y: -2, duration: 170 });
     if (feedbackBar) reveal(feedbackBar, { y: 4, duration: 190 });
   }
+  const companion = document.querySelector('.mood-companion');
+  if (companion && numericValue) {
+    if (input.name === 'energy' && numericValue === 5) triggerCompanionScene(companion, { trigger: 'sync-high' });
+    else if (input.name === 'energy' && numericValue === 1) triggerCompanionScene(companion, { trigger: 'sync-low' });
+    else if (input.name === 'stress' && (numericValue === 4 || numericValue === 5)) triggerCompanionScene(companion, { trigger: 'sync-low' });
+    else if (input.name === 'stress' && numericValue === 1) triggerCompanionScene(companion, { trigger: 'sync-high' });
+  }
 }
 
 function showSavedMood(control) {
+  clearTimeout(companionResetTimer);
+  companionSceneCursor = 0;
+  companionTapTimestamps = [];
   const normalizedMood = normalizeSpiritMood(state.mood);
   const liveAllowed = motionAllowed();
   for (const option of document.querySelectorAll('[data-mood]')) {
@@ -1776,3 +1851,59 @@ if ('serviceWorker' in navigator) {
 }
 window.addEventListener('offline', () => notify('Offline mode · cached screens remain available.'));
 window.addEventListener('online', () => notify('Back online.'));
+
+function clearCompanionHold() {
+  clearTimeout(companionHoldTimer);
+  companionHoldTimer = null;
+}
+
+document.addEventListener('pointerdown', event => {
+  if (event.button && event.button !== 0) return;
+  const trigger = event.target.closest('[data-companion-trigger]');
+  if (!trigger) return;
+  companionHoldTriggered = false;
+  clearCompanionHold();
+  companionHoldTimer = setTimeout(() => {
+    if (!trigger.isConnected) return;
+    companionHoldTriggered = true;
+    companionTapTimestamps = [];
+    triggerCompanionScene(trigger, { trigger: 'hold' });
+  }, 500);
+});
+
+for (const evName of ['pointerup', 'pointercancel']) {
+  document.addEventListener(evName, clearCompanionHold);
+}
+
+document.addEventListener('pointerout', event => {
+  const trigger = event.target.closest('[data-companion-trigger]');
+  if (trigger && (!event.relatedTarget || !trigger.contains(event.relatedTarget))) {
+    clearCompanionHold();
+  }
+  const companion = event.target.closest('.mood-companion');
+  if (companion && (!event.relatedTarget || !companion.contains(event.relatedTarget))) {
+    const rig = companion.querySelector('.spirit-live-rig--hero');
+    if (rig) {
+      rig.style.setProperty('--look-x', '0');
+      rig.style.setProperty('--look-y', '0');
+    }
+  }
+});
+
+document.addEventListener('pointermove', event => {
+  if (event.pointerType !== 'mouse' || !motionAllowed()) return;
+  const companion = event.target.closest('.mood-companion');
+  if (!companion) return;
+  const rig = companion.querySelector('.spirit-live-rig--hero');
+  if (!rig) return;
+  if (companionLookRaf) cancelAnimationFrame(companionLookRaf);
+  const { clientX, clientY } = event;
+  companionLookRaf = requestAnimationFrame(() => {
+    const rect = companion.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
+    const ny = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height - 0.5) * 2));
+    rig.style.setProperty('--look-x', nx.toFixed(3));
+    rig.style.setProperty('--look-y', ny.toFixed(3));
+  });
+});

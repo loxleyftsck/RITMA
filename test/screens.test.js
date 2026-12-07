@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createImage } from '../src/components.js';
 import { bbtChart, dateKey, monthDays, renderScreen, routeFromHash, routes, symptoms } from '../src/screens.js';
 import { CYCLE_SYNC_PHASES, getCycleSyncPlan, resolveSyncPhase } from '../src/cycle-sync-data.js';
-import { SPIRIT_MOODS, MOOD_COMPANION_CONFIG, moodAssetSlug, normalizeSpiritMood, renderMoodCompanion } from '../src/mood-companion.js';
+import { COMPANION_SCENES, MOOD_SCENE_CATALOG, SPIRIT_MOODS, MOOD_COMPANION_CONFIG, getCompanionScene, moodAssetSlug, normalizeSpiritMood, renderMoodCompanion, renderSpiritRig } from '../src/mood-companion.js';
 import { SYMPTOM_VISUALS, renderSymptomIcon, renderSymptomPreview } from '../src/symptom-visuals.js';
 import { getRatingFeedback, renderWellnessRatingCard } from '../src/wellness-ratings.js';
 import { appServer } from '../server.mjs';
@@ -1066,4 +1066,57 @@ test('Lumi explains chat storage, per-message consent, and public emergency help
   const paused = renderScreen(routeFromHash('#/companion'), image, {...state,account:{consent:false,language:'id'}});
   assert.match(paused, /href="tel:119"/);
   assert.doesNotMatch(paused, /data-form="care"/);
+});
+
+test('Interactive Mood Companion renders 25 mood-unique 60fps scenes, trigger dispatch, and reduced-motion fallback', () => {
+  assert.equal(Object.keys(COMPANION_SCENES).length, 25);
+  const allSceneIds = new Set();
+
+  for (const spirit of SPIRIT_MOODS) {
+    const entry = MOOD_SCENE_CATALOG[spirit];
+    const moodScenes = [...entry.taps, entry.combo, entry.hold];
+    assert.equal(new Set(moodScenes).size, 5, `${spirit} must have 5 unique scenes`);
+    for (const id of moodScenes) {
+      assert.ok(!allSceneIds.has(id), `Duplicate scene id across moods: ${id}`);
+      allSceneIds.add(id);
+    }
+
+    const tap0 = getCompanionScene(spirit, 0, { trigger: 'tap', lang: 'id' });
+    const tap1 = getCompanionScene(spirit, 1, { trigger: 'tap', lang: 'id' });
+    const tap2 = getCompanionScene(spirit, 2, { trigger: 'tap', lang: 'id' });
+    const combo = getCompanionScene(spirit, 0, { trigger: 'combo', lang: 'id' });
+    const hold = getCompanionScene(spirit, 0, { trigger: 'hold', lang: 'en' });
+    const syncHigh = getCompanionScene(spirit, 0, { trigger: 'sync-high', lang: 'id' });
+    const syncLow = getCompanionScene(spirit, 0, { trigger: 'sync-low', lang: 'id' });
+
+    assert.equal(tap0.mood, spirit);
+    assert.equal(tap1.mood, spirit);
+    assert.equal(tap2.mood, spirit);
+    assert.equal(combo.mood, spirit);
+    assert.equal(hold.mood, spirit);
+    assert.equal(syncHigh.mood, spirit);
+    assert.equal(syncLow.mood, spirit);
+    assert.equal(new Set([tap0.scene, tap1.scene, tap2.scene, combo.scene, hold.scene]).size, 5);
+    assert.ok(hold.message.length > 0 && combo.message.length > 0);
+
+    const heroHtml = renderMoodCompanion(image, spirit, { lang: 'id' });
+    assert.match(heroHtml, /<button type="button" class="companion-stage companion-trigger" data-action="play-companion-scene" data-companion-trigger/);
+    assert.match(heroHtml, /data-active-scene="idle"/);
+    assert.match(heroHtml, /data-scene="idle"/);
+    for (const scene of moodScenes) {
+      assert.match(heroHtml, new RegExp(`rig-scene--${scene}`));
+    }
+    for (const otherMood of SPIRIT_MOODS.filter(m => m !== spirit)) {
+      const otherCombo = MOOD_SCENE_CATALOG[otherMood].combo;
+      assert.doesNotMatch(heroHtml, new RegExp(`rig-scene--${otherCombo}`));
+    }
+
+    const miniHtml = renderSpiritRig(image, spirit, { size: 'mini' });
+    assert.doesNotMatch(miniHtml, /rig-scene-layer/);
+  }
+  assert.equal(allSceneIds.size, 25);
+
+  const reducedHero = renderMoodCompanion(image, 'Tired', { lang: 'id', reduceMotion: true });
+  assert.match(reducedHero, /data-action="play-companion-scene"/);
+  assert.match(reducedHero, /src="\/assets\/mood\/tired\.webp"/);
 });
