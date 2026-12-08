@@ -10,6 +10,7 @@ const SHELL_ASSETS = [
   '/src/i18n.js',
   '/src/motion.js',
   '/src/opening-loader.js',
+  '/src/period-picker.js',
   '/src/cycle-sync-data.js',
   '/src/mood-companion.js',
   '/src/symptom-visuals.js',

@@ -10,7 +10,7 @@
 
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.content = theme === 'night' ? '#1b161a' : theme === 'sage' ? '#f5f9f6' : '#fcf9f6';
+      meta.content = theme === 'night' ? '#1b1422' : theme === 'sage' ? '#f3f7f4' : '#faf7f2';
     }
   } catch {}
 })();

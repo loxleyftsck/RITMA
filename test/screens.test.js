@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
 import { createImage } from '../src/components.js';
-import { bbtChart, dateKey, monthDays, renderScreen, routeFromHash, routes, symptoms } from '../src/screens.js';
+import { bbtChart, dateKey, monthDays, renderAppHeader, renderPreferencesSheet, renderScreen, routeFromHash, routes, symptoms } from '../src/screens.js';
 import { CYCLE_SYNC_PHASES, getCycleSyncPlan, resolveSyncPhase } from '../src/cycle-sync-data.js';
 import { COMPANION_SCENES, MOOD_SCENE_CATALOG, SPIRIT_MOODS, MOOD_COMPANION_CONFIG, getCompanionScene, moodAssetSlug, normalizeSpiritMood, renderMoodCompanion, renderSpiritRig } from '../src/mood-companion.js';
 import { SYMPTOM_VISUALS, renderSymptomIcon, renderSymptomPreview } from '../src/symptom-visuals.js';
@@ -75,8 +75,8 @@ test('Phase 12 renders daily insight, fertility, pregnancy mode, and partner scr
       wellness: { wellbeing: { score: 82, label: 'High', factors: ['energy', 'sleep'] } },
     },
   });
-  assert.match(home, /daily-insight-heading/);
-  assert.match(home, /Well-being 82\/100/);
+  assert.match(home, /Trying to conceive \(TTC\)/);
+  assert.match(home, /data-phase="fertile"/);
   assert.match(home, /data-action="fertility-dialog"/);
 
   const fertility = renderScreen(routeFromHash('#/fertility'), image, {
@@ -238,12 +238,13 @@ test('Insights selects the latest observed interval and retains all recorded int
   const analysis = { cycle:{ loggedPeriods:2, medianDays:29, medianPeriodDays:5, intervals }, wellness:{
     from:'2026-10-30', through:'2026-11-28', moodDays:0, symptomCount:0, sleepMinutes:{ count:0 },
   } };
-  const markup = renderScreen(routeFromHash('#/insights'), image, { ...preview, analysis });
+  const markup = renderScreen(routeFromHash('#/insights'), image, { ...preview, insightsTab: 'trends', analysis });
   assert.match(markup, /class="insight-figure">29/);
   assert.match(markup, /src="\/assets\/editorial\/insights-crescent\.webp"[^>]*alt=""/);
   assert.match(markup, /data-insight="interval" data-value="2026-11-15" aria-pressed="true"/);
   assert.match(markup, /View all dates/);
-  assert.match(markup, /href="#\/report">Open health report/);
+  const reportTabMarkup = renderScreen(routeFromHash('#/insights'), image, { ...preview, insightsTab: 'report', analysis });
+  assert.match(reportTabMarkup, /href="#\/report">Open health report/);
 });
 
 test('Insights keeps the selected day across filters and renders zero sleep and multiple symptoms', () => {
@@ -251,7 +252,7 @@ test('Insights keeps the selected day across filters and renders zero sleep and 
   const analysis = { cycle:{ loggedPeriods:0, medianDays:null, medianPeriodDays:null, intervals:[] }, wellness:{
     from:'2026-10-30', through:'2026-11-28', moodDays:1, symptomCount:2, sleepMinutes:{ count:1 },
   } };
-  const state = { ...preview, analysis, insights:{ filter:'sleep', day }, moods:[{ date:'2026-11-20', mood:'Calm', energy:0, stress:null }],
+  const state = { ...preview, insightsTab: 'trends', analysis, insights:{ filter:'sleep', day }, moods:[{ date:'2026-11-20', mood:'Calm', energy:0, stress:null }],
     symptoms:[{date:day,name:'Cramps',severity:'Mild'},{date:day,name:'<Custom>',severity:'Moderate'}],
     sleep:[{date:day,minutes:0,quality:'Poor'}],
   };
@@ -333,7 +334,7 @@ test('Phase 13 renders BBT curve chart, Indonesian UI, pregnancy checklist, and 
   });
   assert.match(idHome, /Selamat datang/);
   assert.match(idHome, /Check-in harian/);
-  assert.match(idHome, /Perimenopause: jarak antar-siklus/);
+  assert.match(idHome, /Perimenopause/);
 
   const preg = renderScreen(routeFromHash('#/pregnancy'), image, {
     ...preview,
@@ -371,8 +372,9 @@ test('Phase 14 renders habits, kick counter, insights correlations/flags/perimen
   assert.match(pregMarkup, /<strong>4<\/strong> kicks/);
   assert.match(pregMarkup, /10 kicks/);
 
-  const insightsMarkup = renderScreen(routeFromHash('#/insights'), image, {
+  const insightsPatterns = renderScreen(routeFromHash('#/insights'), image, {
     ...preview,
+    insightsTab: 'patterns',
     account: { consent: true, goalMode: 'perimenopause' },
     analysis: {
       goalMode: 'perimenopause',
@@ -390,10 +392,30 @@ test('Phase 14 renders habits, kick counter, insights correlations/flags/perimen
       habitsSummary: { loggedDays: 2, averageWater: 7.5, latestWeight: 58.2, intimacyDays: 1, topTags: [{ name: 'Workout', count: 2 }], medsTaken: 2, medsMissed: 0 },
     },
   });
-  assert.match(insightsMarkup, /Cycle pattern notices/);
-  assert.match(insightsMarkup, /Phase patterns & correlations/);
-  assert.match(insightsMarkup, /Perimenopause 30-day trend/);
-  assert.match(insightsMarkup, /Habits & meds summary/);
+  const insightsReport = renderScreen(routeFromHash('#/insights'), image, {
+    ...preview,
+    insightsTab: 'report',
+    account: { consent: true, goalMode: 'perimenopause' },
+    analysis: {
+      goalMode: 'perimenopause',
+      cycle: {
+        loggedPeriods: 2,
+        intervals: [{ from: '2026-10-01', to: '2026-10-20', days: 19 }],
+        medianDays: 19,
+        medianPeriodDays: 5,
+        flags: [{ code: 'short-cycle', message: 'One or more recent cycle intervals were shorter than 21 days.' }],
+        next: { status: 'insufficient-history' },
+      },
+      wellness: { from: '2026-11-01', through: '2026-11-30', moodDays: 1, moodCounts: [], symptomCount: 1, symptomDays: 1, symptomCounts: [], energy: { count: 0, average: null }, stress: { count: 0, average: null }, sleepMinutes: { count: 0, average: null } },
+      correlations: { symptomsByPhase: { menstrual: [{ name: 'Cramps', count: 2 }] }, averagesByPhase: { menstrual: { energy: 2, stress: 4, sleepHours: 7, days: 1 } } },
+      perimenopause: { recent30: { hotFlashes: 3, nightSweats: 1, poorSleep: 2, total: 6 }, trend: 'increasing' },
+      habitsSummary: { loggedDays: 2, averageWater: 7.5, latestWeight: 58.2, intimacyDays: 1, topTags: [{ name: 'Workout', count: 2 }], medsTaken: 2, medsMissed: 0 },
+    },
+  });
+  assert.match(insightsReport, /Cycle pattern notices/);
+  assert.match(insightsPatterns, /Phase patterns & correlations/);
+  assert.match(insightsPatterns, /Perimenopause 30-day trend/);
+  assert.match(insightsPatterns, /Habits & meds summary/);
 
   const settingsMarkup = renderScreen(routeFromHash('#/settings'), image, { ...preview, account: { consent: true, hasPin: true } });
   assert.match(settingsMarkup, /<select name="contraceptionMethod"/);
@@ -530,20 +552,27 @@ test('Insights Storytelling Hub renders Body Stories, SVG rhythm curve, Symptom 
     },
   };
 
-  const enMarkup = renderScreen(routeFromHash('#/insights'), image, insightsState);
-  assert.match(enMarkup, /Your body stories[\s\S]*Steady rhythm \(28d median\)[\s\S]*±1d/);
-  assert.match(enMarkup, /class="insight-rhythm-svg"[\s\S]*class="rhythm-band"[\s\S]*class="rhythm-line"/);
-  assert.match(enMarkup, /data-status="steady">Steady rhythm · ±1d/);
-  assert.match(enMarkup, /data-insight="detective" data-value="mood:radiant" aria-pressed="true"/);
-  assert.match(enMarkup, /data-insight-detail="detective"[\s\S]*Most frequent in Follicular/);
-  assert.match(enMarkup, /class="phase-corr-card" data-phase="menstrual"[\s\S]*class="phase-mood-art"[^>]*alt=""[\s\S]*Cramps \(1\)/);
-  assert.match(enMarkup, /class="surface insight-doctor-card"[\s\S]*href="#\/report">Open health report[\s\S]*href="#\/companion\?prompt=visit"[\s\S]*Encrypted locally on this device/);
+  const enOverview = renderScreen(routeFromHash('#/insights'), image, insightsState);
+  assert.match(enOverview, /Your body stories[\s\S]*±1d[\s\S]*Steady rhythm \(28d median\)/);
+  assert.match(enOverview, /Ask Lumi about my patterns/);
+  assert.match(enOverview, /class="surface insight-doctor-card"[\s\S]*href="#\/report">Open health report[\s\S]*href="#\/companion\?prompt=visit"[\s\S]*Encrypted locally on this device/);
 
-  const idMarkup = renderScreen(routeFromHash('#/insights'), image, { ...insightsState, account: { consent: true, language: 'id' } });
-  assert.match(idMarkup, /Cerita tubuh Anda/);
-  assert.match(idMarkup, /Detektif gejala &amp; suasana hati|Detektif gejala & suasana hati/);
-  assert.match(idMarkup, /Persiapan konsultasi dokter/);
-  assert.match(idMarkup, /Terenkripsi lokal di perangkat ini/);
+  const enTrends = renderScreen(routeFromHash('#/insights'), image, { ...insightsState, insightsTab: 'trends' });
+  assert.match(enTrends, /class="insight-rhythm-svg"[\s\S]*class="rhythm-band"[\s\S]*class="rhythm-line"/);
+  assert.match(enTrends, /data-status="steady">Steady rhythm · ±1d/);
+
+  const enPatterns = renderScreen(routeFromHash('#/insights'), image, { ...insightsState, insightsTab: 'patterns' });
+  assert.match(enPatterns, /data-insight="detective" data-value="mood:radiant" aria-pressed="true"/);
+  assert.match(enPatterns, /data-insight-detail="detective"[\s\S]*Most frequent in Follicular/);
+  assert.match(enPatterns, /class="phase-corr-card" data-phase="menstrual"[\s\S]*class="phase-mood-art"[^>]*alt=""[\s\S]*Cramps \(1\)/);
+
+  const idOverview = renderScreen(routeFromHash('#/insights'), image, { ...insightsState, account: { consent: true, language: 'id' } });
+  assert.match(idOverview, /Cerita tubuh Anda/);
+  assert.match(idOverview, /Persiapan konsultasi dokter/);
+  assert.match(idOverview, /Terenkripsi lokal di perangkat ini/);
+
+  const idPatterns = renderScreen(routeFromHash('#/insights'), image, { ...insightsState, insightsTab: 'patterns', account: { consent: true, language: 'id' } });
+  assert.match(idPatterns, /Detektif gejala &amp; suasana hati|Detektif gejala & suasana hati/);
 });
 
 test('Home renders Phase-Adaptive Companion Hero, SVG progress ring, empathetic whispers, and mood validation', () => {
@@ -617,6 +646,7 @@ test('Comfort theme picker, night dark logo, discreet privacy blur control, and 
 
   const cvdInsights = renderScreen(routeFromHash('#/insights'), image, {
     ...preview,
+    insightsTab: 'patterns',
     analysis: {
       cycle: { loggedPeriods: 2, medianDays: 28, intervals: [{ from: '2026-10-01', to: '2026-10-29', days: 28 }] },
       wellness: { from: '2026-10-01', through: '2026-10-30', moodDays: 1, symptomCount: 0, symptomDays: 0, sleepMinutes: { count: 1, average: 420 } },
@@ -715,6 +745,7 @@ test('KOMPE 1-3: offline sw assets, progressive setup, camouflage, PMDD luteal s
 
   const insightsPmdd = renderScreen(routeFromHash('#/insights'), image, {
     ...preview,
+    insightsTab: 'report',
     account: { consent: true, language: 'id' },
     analysis: {
       cycle: { loggedPeriods: 2, intervals: [{ from: '2026-10-01', to: '2026-10-29', days: 28 }] },
@@ -1139,7 +1170,8 @@ test('Opening splash & loading screen renders 60fps Glassmorphism shell, CSP-saf
   assert.match(idSplash, /class="opening-orbit"/);
   assert.equal((idSplash.match(/class="opening-pearl /g) ?? []).length, 4);
   assert.match(idSplash, /class="opening-brand-svg"/);
-  assert.match(idSplash, /class="opening-loader-track"/);
+  assert.match(idSplash, /class="opening-pulse"/);
+  assert.doesNotMatch(idSplash, /opening-loader-track/);
   assert.match(idSplash, /Pahami tubuhmu\. Ikuti ritmemu\./);
   assert.match(idSplash, /Menyiapkan ruang pribadimu…/);
   assert.match(idSplash, /Privat · Lokal di perangkat/);
@@ -1166,4 +1198,221 @@ test('Opening splash & loading screen renders 60fps Glassmorphism shell, CSP-saf
   } finally {
     await new Promise(resolve => srv.close(resolve));
   }
+});
+
+test('Next-Generation Redesign renders palette tokens, adaptive Home bento, Mood, Cycle Week/ID, Insights charts, and Lumi tools', async () => {
+  const cssSource = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+  for (const hex of ['#85234D', '#FAF7F2', '#CFDFD2', '#DCD2EB', '#241B2D']) {
+    assert.ok(cssSource.includes(hex), `Missing palette token ${hex}`);
+  }
+  assert.match(cssSource, /border-radius:\s*28px/);
+
+  // Home reduced to 6 focused sections without duplicated bento or redundant insight box
+  const homeEmptyId = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    language: 'id',
+  });
+  assert.doesNotMatch(homeEmptyId, /class="home-bento-metrics"/);
+  assert.doesNotMatch(homeEmptyId, /class="surface today-insight"/);
+  assert.match(homeEmptyId, /class="surface cycle-glance"/);
+  assert.match(homeEmptyId, /class="surface check-in"/);
+  assert.match(homeEmptyId, /class="today-logs"/);
+  assert.match(homeEmptyId, /class="surface cycle-sync-card"/);
+  assert.match(homeEmptyId, /class="surface today-week"/);
+  assert.match(homeEmptyId, /class="surface today-care"/);
+  assert.match(homeEmptyId, /Belum ada catatan hari ini/);
+  assert.match(homeEmptyId, /7 hari terakhir/);
+
+  // Mood Stress level 2 without duplicate Indonesian sentence & collapsed optional journal
+  const stress2 = getRatingFeedback('stress', 2, 'id');
+  assert.equal(stress2.headline, 'Stres masih relatif ringan.');
+  assert.notEqual(stress2.body, 'Stres masih relatif ringan. Tetap jaga keseimbangan.');
+  const moodId = renderScreen(routeFromHash('#/mood'), image, { ...preview, language: 'id' });
+  assert.doesNotMatch(moodId, /class="mood-optional-row"/);
+  assert.match(moodId, /<details class="mood-journal-disclosure">/);
+  assert.match(moodId, /1 dari 5, Rendah/);
+
+  // Cycle localized ID weekdays + week view + non-contraceptive note + adaptive prompt
+  const cycleId = renderScreen(routeFromHash('#/cycle'), image, {
+    ...preview,
+    language: 'id',
+    calendarView: 'month',
+    analysis: { cycle: { medianDays: 28, next: { status: 'estimated', date: '2026-12-23', from: '2026-12-23', to: '2026-12-27', intervalsUsed: 3 }, estimatedPhase: { fertileWindow: { from: '2026-12-08', to: '2026-12-13' } } } },
+  });
+  assert.match(cycleId, /<span>Sen<\/span><span>Sel<\/span>/);
+  assert.match(cycleId, /data-action="calendar-view" data-view="week"/);
+  assert.match(cycleId, /data-action="close-day-sheet"/);
+  assert.match(cycleId, /bukan metode kontrasepsi yang dapat diandalkan/);
+  assert.match(cycleId, /class="calendar-adaptive-card"/);
+  assert.match(cycleId, /data-action="quick-period-today"/);
+
+  const cycleWeekId = renderScreen(routeFromHash('#/cycle'), image, {
+    ...preview,
+    language: 'id',
+    calendarView: 'week',
+  });
+  assert.match(cycleWeekId, /class="calendar-week-timeline"/);
+
+  // Insights mutually-focused 4 tabs: overview (KPIs), trends (SVG + 30-day), patterns, report
+  const insightsRichBase = {
+    ...preview,
+    language: 'id',
+    moods: [
+      { date: '2026-12-06', mood: 'Calm', energy: 4, stress: 2 },
+      { date: '2026-12-08', mood: 'Radiant', energy: 5, stress: 1 },
+    ],
+    sleep: [{ date: '2026-12-08', minutes: 450, quality: 'Restful' }],
+    analysis: {
+      cycle: { loggedPeriods: 4, medianDays: 28, consistency: { label: 'Steady' }, intervals: [{ from: '2026-10-01', to: '2026-10-29', days: 28 }, { from: '2026-10-29', to: '2026-11-26', days: 28 }] },
+      wellness: {
+        from: '2026-11-09',
+        through: '2026-12-08',
+        moodDays: 2,
+        symptomCount: 0,
+        symptomDays: 0,
+        sleepMinutes: { count: 1, average: 450 },
+        energy: { average: 4.5 },
+        stress: { average: 1.5 },
+        moodCounts: [{ name: 'Calm', days: 1 }, { name: 'Radiant', days: 1 }],
+      },
+      correlations: { detective: [], symptomsByPhase: {}, averagesByPhase: {} },
+    },
+  };
+  const insightsRich = renderScreen(routeFromHash('#/insights'), image, insightsRichBase);
+  assert.match(insightsRich, /class="insights-tabs"/);
+  assert.doesNotMatch(insightsRich, /class="surface insight-hero-banner"/);
+  assert.match(insightsRich, /class="insight-kpi-grid"/);
+
+  const insightsTrends = renderScreen(routeFromHash('#/insights'), image, { ...insightsRichBase, insightsTab: 'trends' });
+  assert.match(insightsTrends, /class="trend-svg"/);
+  assert.match(insightsTrends, /data-trend-tooltip/);
+  assert.match(insightsTrends, /class="insight-card insight-cycle"/);
+  assert.match(insightsTrends, /class="insight-card insight-wellness"/);
+
+  const insightsSparse = renderScreen(routeFromHash('#/insights'), image, {
+    ...preview,
+    insightsTab: 'trends',
+    language: 'id',
+    moods: [{ date: '2026-12-08', mood: 'Calm', energy: 3, stress: 2 }],
+    analysis: {
+      cycle: { loggedPeriods: 1, intervals: [] },
+      wellness: { from: '2026-11-09', through: '2026-12-08', moodDays: 1, symptomCount: 0, symptomDays: 0, sleepMinutes: { count: 0, average: 0 }, moodCounts: [{ name: 'Calm', days: 1 }] },
+    },
+  });
+  assert.match(insightsSparse, /Catat minimal 2 check-in energi atau stres untuk menampilkan grafik tren/);
+
+  // Lumi AI Care contextual companion tools & preserved 4 prompt cards
+  const careRedesigned = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    language: 'id',
+    care: { status: 'ready', language: 'id', turns: [] },
+    careBreathingOpen: true,
+  });
+  assert.match(careRedesigned, /class="care-companion-tools"/);
+  assert.match(careRedesigned, /class="care-breathing-drawer"/);
+  assert.equal([...careRedesigned.matchAll(/class="action secondary care-prompt-card" type="button" data-care-prompt="/g)].length, 4);
+});
+
+test('Premium Header & Preferences Bottom Sheet relocate all secondary actions cleanly', () => {
+  const headerEn = renderAppHeader(image, { ...preview, discreet: false, prefsSheetOpen: false }, 'en');
+  assert.match(headerEn, /src="\/assets\/brand\/logo-mark\.svg"/);
+  assert.match(headerEn, /<span class="header-wordmark">LUNARA<\/span>/);
+  assert.equal([...headerEn.matchAll(/class="header-action /g)].length, 2);
+  assert.match(headerEn, /data-action="toggle-discreet"/);
+  assert.match(headerEn, /data-action="toggle-preferences-sheet"/);
+  assert.doesNotMatch(headerEn, /cycle-theme|toggle-language|href="#\/wellness"|href="#\/settings"/);
+
+  const closedSheet = renderPreferencesSheet({ ...preview, prefsSheetOpen: false }, 'id');
+  assert.equal(closedSheet, '');
+
+  const openSheet = renderPreferencesSheet({
+    ...preview,
+    name: 'Nara',
+    theme: 'sage',
+    discreet: true,
+    camouflage: false,
+    reduceMotion: true,
+    notificationPermission: 'default',
+    prefsSheetOpen: true,
+    account: { hasPin: true, reminderTime: '20:30' },
+  }, 'id');
+  assert.match(openSheet, /role="dialog"/);
+  assert.match(openSheet, /Preferensi cepat/);
+  assert.match(openSheet, /Privasi &amp; keamanan|Privasi & keamanan/);
+  assert.match(openSheet, /Kamuflase aplikasi cepat/);
+  assert.match(openSheet, /Bahasa/);
+  assert.match(openSheet, /Panduan &amp; pengaturan|Panduan & pengaturan/);
+  assert.doesNotMatch(openSheet, />Personalisasi</);
+  assert.match(openSheet, /data-action="toggle-discreet" aria-pressed="true"/);
+  assert.match(openSheet, /data-action="toggle-camouflage" aria-pressed="false"/);
+  assert.match(openSheet, /data-action="lock-app"/);
+  assert.match(openSheet, /href="#\/privacy"/);
+  assert.match(openSheet, /data-action="set-theme" data-theme="blush"/);
+  assert.match(openSheet, /data-action="set-theme" data-theme="sage" aria-pressed="true"/);
+  assert.match(openSheet, /data-action="set-theme" data-theme="night"/);
+  assert.match(openSheet, /data-action="select-pref-language" data-language="id" aria-pressed="true"/);
+  assert.match(openSheet, /data-action="select-pref-language" data-language="en"/);
+  assert.match(openSheet, /href="#\/settings"/);
+  assert.match(openSheet, /href="#\/wellness"/);
+  assert.match(openSheet, /data-action="reminder-permission"/);
+  assert.match(openSheet, /data-action="toggle-reduce-motion" aria-pressed="true"/);
+});
+
+test('Adaptive Cycle Calendar projections and Modern Period Tap-Range Picker render accurately in ID and EN', async () => {
+  const { previewNextEstimate, projectCycleForecasts, renderPeriodPickerMarkup } = await import('../src/period-picker.js');
+
+  const analysis = {
+    cycle: {
+      medianDays: 28,
+      next: { status: 'estimated', date: '2026-12-25', from: '2026-12-23', to: '2026-12-27' },
+      estimatedPhase: { fertileWindow: { from: '2026-12-09', to: '2026-12-14' } },
+    },
+  };
+  const forecasts = projectCycleForecasts(analysis, 3);
+  assert.equal(forecasts.periodWindows.length, 3);
+  assert.deepEqual(forecasts.periodWindows[0], { from: '2026-12-23', to: '2026-12-27', date: '2026-12-25', projected: false });
+  assert.deepEqual(forecasts.periodWindows[1], { from: '2027-01-20', to: '2027-01-24', date: '2027-01-22', projected: true });
+  assert.equal(forecasts.fertileWindows[1].from, '2027-01-06');
+
+  // Cycle calendar viewing Jan 2027 highlights projected predicted dates & suppresses them when paused
+  const janState = {
+    ...preview,
+    language: 'id',
+    month: { year: 2027, month: 0 },
+    cycles: [{ start: '2026-11-26', end: '2026-11-30', source: 'range' }],
+    analysis,
+  };
+  const janMarkup = renderScreen(routeFromHash('#/cycle'), image, janState);
+  assert.match(janMarkup, /data-date="2027-01-20"[^>]*class="cal-cell predicted/);
+  assert.match(janMarkup, /data-date="2027-01-06"[^>]*class="cal-cell fertile/);
+
+  const pausedJan = renderScreen(routeFromHash('#/cycle'), image, { ...janState, account: { consent: false } });
+  assert.doesNotMatch(pausedJan, /class="cal-cell predicted|class="cal-cell fertile|quick-period-today/);
+
+  // Tap-range Period Picker renders sequential Dec 1..31 without native <input type="date">
+  const sheetHtml = renderPeriodPickerMarkup({
+    start: '2026-12-01',
+    end: '2026-12-05',
+    ongoing: false,
+    selecting: 'end',
+    viewYear: 2026,
+    viewMonth: 11,
+    today: '2026-12-08',
+    cycles: [{ start: '2026-12-01', end: '2026-12-05', source: 'range' }],
+    analysis,
+    record: { start: '2026-12-01', end: '2026-12-05', source: 'range' },
+    lang: 'id',
+  });
+  assert.doesNotMatch(sheetHtml, /type="date"/);
+  assert.equal([...sheetHtml.matchAll(/data-period-day="/g)].length, 31);
+  assert.match(sheetHtml, />5 hari</);
+  assert.match(sheetHtml, /class="period-cal-day is-start" data-period-day="2026-12-01"/);
+  assert.match(sheetHtml, /class="period-cal-day is-in-range" data-period-day="2026-12-03"/);
+  assert.match(sheetHtml, /class="period-cal-day is-end" data-period-day="2026-12-05"/);
+  assert.match(sheetHtml, /Perkiraan berikutnya otomatis disesuaikan ke 27–31 Des\./);
+  assert.match(sheetHtml, /data-action="remove-period"/);
+
+  const liveEst = previewNextEstimate({ start: '2026-12-08', end: '2026-12-12', ongoing: false, analysis });
+  assert.equal(liveEst.status, 'estimated');
+  assert.equal(liveEst.date, '2027-01-05');
 });

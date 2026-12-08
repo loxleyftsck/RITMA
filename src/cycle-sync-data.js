@@ -496,7 +496,7 @@ const SYNC_DATA = {
 const PILLAR_META = {
   nutrition: { id: 'nutrition', icon: 'spark', tone: 'peach', labelEn: 'Nutrition', labelId: 'Nutrisi' },
   movement: { id: 'movement', icon: 'cycle', tone: 'sage', labelEn: 'Movement', labelId: 'Olahraga' },
-  focus: { id: 'focus', icon: 'insights', tone: 'lavender', labelEn: 'Energy & Focus', labelId: 'Fokus & Energi' },
+  focus: { id: 'focus', icon: 'insights', tone: 'lavender', labelEn: 'Energy & Focus', labelId: 'Fokus' },
 };
 
 const DISCLAIMER = {

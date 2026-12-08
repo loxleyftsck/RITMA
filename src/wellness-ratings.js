@@ -98,7 +98,7 @@ export const WELLNESS_RATING_CONFIG = {
         label: { id: 'Ringan', en: 'Mild' },
         pill: { id: 'Rendah', en: 'Low' },
         headline: { id: 'Stres masih relatif ringan.', en: 'Stress stays within a mild range.' },
-        body: { id: 'Stres masih relatif ringan. Tetap jaga keseimbangan.', en: 'Keep protecting your calm and steady balance.' },
+        body: { id: 'Tetap jaga keseimbangan dan beri ruang bernapas hari ini.', en: 'Keep protecting your calm and steady balance.' },
       },
       3: {
         icon: ICONS.neutralFace,
@@ -180,8 +180,11 @@ export function renderWellnessRatingCard(fieldName, current, lang = 'id') {
     <div class="level-options rating-tile-grid">${levels.map(level => {
       const item = config.levels[level];
       const label = item.label[l];
-      const endpoint = level === 1 ? ', Low' : level === 5 ? ', High' : '';
-      return `<label class="level-option rating-tile"><input type="radio" name="${fieldName}" value="${level}" aria-label="${level} of 5${endpoint}, ${escapeHtml(label)}" ${selected === level ? 'checked' : ''}><span class="rating-tile-face"><span class="rating-tile-burst" aria-hidden="true">${ICONS.tileBurst}</span><span class="rating-tile-icon" aria-hidden="true">${item.icon}</span><strong class="rating-tile-num">${level}</strong><small class="rating-tile-label">${escapeHtml(label)}</small></span></label>`;
+      const endpoint = l === 'id'
+        ? (level === 1 ? ', Rendah' : level === 5 ? ', Tinggi' : '')
+        : (level === 1 ? ', Low' : level === 5 ? ', High' : '');
+      const scaleAria = l === 'id' ? `${level} dari 5${endpoint}, ${escapeHtml(label)}` : `${level} of 5${endpoint}, ${escapeHtml(label)}`;
+      return `<label class="level-option rating-tile"><input type="radio" name="${fieldName}" value="${level}" aria-label="${scaleAria}" ${selected === level ? 'checked' : ''}><span class="rating-tile-face"><span class="rating-tile-burst" aria-hidden="true">${ICONS.tileBurst}</span><span class="rating-tile-icon" aria-hidden="true">${item.icon}</span><strong class="rating-tile-num">${level}</strong><small class="rating-tile-label">${escapeHtml(label)}</small></span></label>`;
     }).join('')}</div>
     <div class="rating-feedback" data-rating-feedback aria-live="polite">
       <span class="rating-feedback-icon" aria-hidden="true">${config.feedbackIcon}</span>

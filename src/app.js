@@ -9,7 +9,8 @@ import {
 import { reminderDue } from './reminders.js';
 import { getCompanionScene, normalizeSpiritMood, renderSpiritRig } from './mood-companion.js';
 import { renderSymptomPreview } from './symptom-visuals.js';
-import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderInsightsContent, renderScreen, renderTodayCare, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
+import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderAppHeader, renderInsightsContent, renderPreferencesSheet, renderScreen, renderTodayCare, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
+import { addDaysIso, formatShortRange, renderPeriodPickerMarkup } from './period-picker.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 import { getRatingFeedback } from './wellness-ratings.js';
 import { renderOpeningSplash } from './opening-loader.js';
@@ -33,6 +34,7 @@ let companionTapTimestamps = [];
 let companionHoldTimer = null;
 let companionHoldTriggered = false;
 let companionLookRaf = 0;
+let periodPickerState = null;
 
 function savedLanguage() {
   try { return localStorage.getItem('lunara-language') === 'id' ? 'id' : 'en'; } catch { return 'en'; }
@@ -50,7 +52,7 @@ function setLockedStorage(locked) {
 }
 
 const validThemes = new Set(['blush', 'sage', 'night']);
-const themeMetaColors = { blush: '#fcf9f6', sage: '#f5f9f6', night: '#1b161a' };
+const themeMetaColors = { blush: '#faf7f2', sage: '#f3f7f4', night: '#1b1422' };
 const themeToastLabels = {
   blush: 'Theme: Blush Linen.',
   sage: 'Theme: Botanical Sage.',
@@ -116,8 +118,8 @@ function initialState() {
     step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], fertility: [],
     habits: [], medications: [], kicks: [], pregnancyChecklist: [], analysis: null, selectedDate: '',
     kickSession: { kicks: 0, startedAt: null, startedMs: null }, locked: savedLocked(),
-    month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', care: { status:'idle', language:'en' },
-    report: defaultReportRange(dateKey(now)), insights: {}, todayWeekDay: '', todayCareEntry: null, reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
+    month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', calendarView: 'month', cycleSheetOpen: false, prefsSheetOpen: false, care: { status:'idle', language: savedLanguage() }, careBreathingOpen: false,
+    report: defaultReportRange(dateKey(now)), insights: {}, insightsTab: 'overview', todayWeekDay: '', todayCareEntry: null, reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
     localInstallation: ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname),
     language: savedLanguage(), theme: savedTheme(), discreet: savedDiscreet(), camouflage: savedCamouflage(),
     syncTab: 'nutrition', syncExplorerPhase: null, syncDoneDate: savedSyncDoneDate(),
@@ -138,6 +140,12 @@ function notify(message, tone = 'success') {
 
 function motionAllowed() {
   return isMotionAllowed(state.reduceMotion);
+}
+
+function triggerHaptic(ms = 8) {
+  if (motionAllowed() && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(ms); } catch {}
+  }
 }
 
 function playMotion(element, frames, duration) {
@@ -315,9 +323,11 @@ function render(focusPage = false) {
       <nav class="desktop-nav" aria-label="Main">${navigation(primaryNav, desktopActive, lang)}</nav>
       <nav class="desktop-nav supporting" aria-label="Library and records">${navigation([['wellness','Wellness library','book'],['report','Health report','note']], route.name, lang)}</nav>
     </aside><div class="shell">
-      <header class="app-header"><a href="#/home" class="header-logo">${image('brand/logo-mark', { decorative: true })}<span>LUNARA</span></a><div class="header-actions">${lockBtn}${discreetBtn}${themeBtn}<button type="button" class="icon-button" data-action="toggle-language" aria-label="Switch language">${lang.toUpperCase()}</button><a href="#/wellness" class="icon-button" aria-label="${escapeHtml(t('Wellness library', lang))}">${icon('book')}</a><a href="#/settings" class="icon-button" aria-label="${escapeHtml(t('Settings', lang))}">${icon('settings')}</a></div></header>
+      ${renderAppHeader(image, state, lang)}
       <main id="main" class="workspace" data-screen="${route.name}" tabindex="-1">${content}</main>
-      <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav></div></div>`;
+      <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav></div>${renderPreferencesSheet(state, lang)}</div>`;
+    document.documentElement.classList.toggle('is-scrolled', window.scrollY > 14);
+    document.documentElement.classList.toggle('sheet-locked', Boolean(state.prefsSheetOpen));
   }
   if (route.name !== 'wellness') stopBreathing();
   document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
@@ -406,6 +416,7 @@ function render(focusPage = false) {
 function modal(title, content, art = '') {
   delete dialog.dataset.weekEntry;
   delete dialog.dataset.cycleEntry;
+  delete dialog.dataset.sheet;
   dialog.removeAttribute('data-closing');
   const heading = `<h2 id="dialog-title">${title}</h2>`;
   const label = art ? `<div class="modal-log-heading">${image(art, { className:'modal-log-art', decorative:true, eager:true })}${heading}</div>` : heading;
@@ -420,17 +431,65 @@ function modal(title, content, art = '') {
   }
 }
 
-function periodModal(start, selectedDate = state.selectedDate) {
+function renderPeriodSheet(focusSelector = '') {
+  if (!periodPickerState) return;
+  const today = dateKey(new Date());
+  dialog.innerHTML = renderPeriodPickerMarkup({
+    ...periodPickerState,
+    today,
+    cycles: state.cycles,
+    analysis: state.analysis,
+    lang: languageOf(state),
+  });
+  if (focusSelector) {
+    dialog.querySelector(focusSelector)?.focus({ preventScroll: true });
+  }
+}
+
+function periodModal(start, selectedDate = state.selectedDate, options = {}) {
   const today = dateKey(new Date());
   const selected = selectedDate && selectedDate <= today ? selectedDate : today;
-  const record = start ? state.cycles.find(range => range.start === start) : state.cycles.find(range => range.start <= selected && selected <= (range.end ?? today));
-  const recordedEnd = record?.source === 'start-only' || (record?.source === 'legacy' && record.start === record.end) ? '' : record?.end ?? '';
-  modal(record ? 'Edit a period' : 'Log a period', `<form data-form="period" class="form-stack">
-    <input type="hidden" name="previous" value="${record?.start ?? ''}">
-    ${field('Start date', 'start', 'date', `value="${record?.start ?? selected}" max="${today}" required`)}
-    ${field('End date (optional)', 'end', 'date', `value="${recordedEnd}" max="${today}"`)}
-    <p>Leave the end date blank to save an open period. Use the same start and end date to log one day.</p>
-    <div class="actions"><button class="action primary" type="submit">Save period</button>${record ? button('remove-period', 'Remove period', { style: 'secondary' }) : ''}</div></form>`);
+  const record = start
+    ? state.cycles.find(range => range.start === start)
+    : state.cycles.find(range => range.start <= selected && selected <= (range.end ?? today));
+  const recordedEnd = record?.source === 'start-only' || (record?.source === 'legacy' && record.start === record.end)
+    ? ''
+    : (record?.end ?? '');
+  let initStart = record?.start ?? selected;
+  let initEnd = record ? recordedEnd : selected;
+  let ongoing = record ? !recordedEnd : false;
+  let selecting = initEnd && !ongoing && record ? 'start' : 'end';
+
+  if (options.markEnded && record) {
+    initStart = record.start;
+    initEnd = today >= record.start ? today : record.start;
+    ongoing = false;
+    selecting = 'end';
+  } else if (options.quickToday && !record) {
+    initStart = today;
+    initEnd = '';
+    ongoing = true;
+    selecting = 'end';
+  }
+
+  const [y, m] = (initEnd || initStart || today).split('-').map(Number);
+  periodPickerState = {
+    record: record ?? null,
+    start: initStart,
+    end: initEnd,
+    ongoing,
+    selecting,
+    viewYear: y,
+    viewMonth: m - 1,
+  };
+  delete dialog.dataset.weekEntry;
+  delete dialog.dataset.cycleEntry;
+  dialog.dataset.sheet = 'period';
+  dialog.removeAttribute('data-closing');
+  document.documentElement.classList.add('sheet-locked');
+  renderPeriodSheet();
+  dialog.showModal();
+  modalEnter(dialog, { reduceMotion: state.reduceMotion });
 }
 
 function localTime() {
@@ -640,10 +699,52 @@ const actions = {
     const now = new Date();
     state.month = { year: now.getFullYear(), month: now.getMonth() };
     state.selectedDate = dateKey(now);
+    state.cycleSheetOpen = true;
     render();
     document.querySelector(`[data-date="${state.selectedDate}"]`)?.focus({ preventScroll: true });
-    reveal(document.querySelector('.calendar-grid'), { y: 4, duration: 200 });
+    reveal(document.querySelector('.calendar-grid, .calendar-week-timeline'), { y: 4, duration: 200 });
     reveal(document.querySelector('[data-cycle-inspector]'), { y: 4, duration: 200 });
+  },
+  'calendar-view': control => {
+    const nextView = control.dataset.view === 'week' ? 'week' : 'month';
+    if (state.calendarView === nextView) return;
+    state.calendarView = nextView;
+    triggerHaptic(6);
+    render();
+    document.querySelector(`[data-action="calendar-view"][data-view="${nextView}"]`)?.focus({ preventScroll: true });
+    fadeThrough(document.querySelector('.calendar-grid, .calendar-week-timeline'), { duration: 170, reduceMotion: state.reduceMotion });
+  },
+  'close-day-sheet': () => {
+    state.cycleSheetOpen = false;
+    render();
+    document.querySelector(`[data-date="${state.selectedDate}"]`)?.focus({ preventScroll: true });
+  },
+  'insights-tab': control => {
+    const nextTab = ['overview', 'trends', 'patterns', 'report'].includes(control.dataset.insightsTab) ? control.dataset.insightsTab : 'overview';
+    if (state.insightsTab === nextTab) return;
+    state.insightsTab = nextTab;
+    triggerHaptic(6);
+    render();
+    document.querySelector(`[data-action="insights-tab"][data-insights-tab="${nextTab}"]`)?.focus({ preventScroll: true });
+    fadeThrough(document.querySelector('[data-insights-content]'), { duration: 180, reduceMotion: state.reduceMotion });
+  },
+  'toggle-companion-breathing': () => {
+    const next = !state.careBreathingOpen;
+    if (!next && breathingInterval) stopBreathing();
+    state.careBreathingOpen = next;
+    triggerHaptic(6);
+    render();
+    document.querySelector('[data-action="toggle-companion-breathing"]')?.focus({ preventScroll: true });
+  },
+  'care-prefill': control => {
+    const field = document.querySelector('[data-form="care"] textarea');
+    const prefill = control.dataset.prefill ?? '';
+    if (!field || !prefill || pendingWrite) return;
+    field.value = prefill;
+    resizeCareInput(field);
+    pulseLumiListening(2400);
+    triggerHaptic(6);
+    field.focus();
   },
   'calendar-layer': control => {
     const nextLayer = ['all', 'cycle', 'mood'].includes(control.dataset.layer) ? control.dataset.layer : 'all';
@@ -667,6 +768,15 @@ const actions = {
   },
   'period-dialog': () => periodModal(),
   'today-period-dialog': () => periodModal(undefined, dateKey(new Date())),
+  'quick-period-today': () => {
+    const today = dateKey(new Date());
+    const openRecord = state.cycles.find(range => range.end === null || range.source === 'start-only');
+    if (openRecord && openRecord.start <= today) {
+      periodModal(openRecord.start, today, { markEnded: true });
+      return;
+    }
+    periodModal(undefined, today, { quickToday: true });
+  },
   'symptom-dialog': () => symptomModal(),
   'sleep-dialog': () => sleepModal(),
   'week-symptom-dialog': control => symptomModal(control.dataset.weekDate),
@@ -689,11 +799,15 @@ const actions = {
   },
   'set-theme': control => {
     const next = validThemes.has(control.dataset.theme) ? control.dataset.theme : 'blush';
+    const inPrefs = Boolean(control.closest('[data-prefs-sheet]'));
     state.theme = next;
     setThemeStorage(next);
     applyAppearance();
     render();
-    document.querySelector(`[data-action="set-theme"][data-theme="${next}"]`)?.focus({ preventScroll: true });
+    const sel = inPrefs
+      ? `[data-prefs-sheet] [data-action="set-theme"][data-theme="${next}"]`
+      : `[data-action="set-theme"][data-theme="${next}"]`;
+    document.querySelector(sel)?.focus({ preventScroll: true });
     notify(themeToastLabels[next]);
   },
   'cycle-theme': () => {
@@ -704,23 +818,78 @@ const actions = {
     setThemeStorage(next);
     applyAppearance();
     render();
-    document.querySelector('[data-action="cycle-theme"]')?.focus({ preventScroll: true });
     notify(themeToastLabels[next]);
   },
-  'toggle-discreet': () => {
+  'toggle-discreet': control => {
+    const inPrefs = Boolean(control?.closest?.('[data-prefs-sheet]'));
     state.discreet = !state.discreet;
     setDiscreetStorage(state.discreet);
     applyAppearance();
+    triggerHaptic(6);
     render();
-    document.querySelector('[data-action="toggle-discreet"]')?.focus({ preventScroll: true });
+    const sel = inPrefs ? '[data-prefs-sheet] [data-action="toggle-discreet"]' : '.app-header [data-action="toggle-discreet"]';
+    (document.querySelector(sel) ?? document.querySelector('[data-action="toggle-discreet"]'))?.focus({ preventScroll: true });
     notify(state.discreet ? 'Privacy blur enabled.' : 'Privacy blur disabled.');
   },
-  'toggle-camouflage': () => {
+  'toggle-camouflage': control => {
+    const inPrefs = Boolean(control?.closest?.('[data-prefs-sheet]'));
     state.camouflage = !state.camouflage;
     setCamouflageStorage(state.camouflage);
+    triggerHaptic(6);
     render();
-    document.querySelector('[data-action="toggle-camouflage"]')?.focus({ preventScroll: true });
+    const sel = inPrefs ? '[data-prefs-sheet] [data-action="toggle-camouflage"]' : '[data-action="toggle-camouflage"]';
+    document.querySelector(sel)?.focus({ preventScroll: true });
     notify(t(state.camouflage ? 'Camouflage enabled.' : 'Camouflage disabled.', languageOf(state)));
+  },
+  'toggle-preferences-sheet': () => {
+    state.prefsSheetOpen = !state.prefsSheetOpen;
+    triggerHaptic(6);
+    render();
+    if (state.prefsSheetOpen) {
+      document.querySelector('.prefs-close')?.focus({ preventScroll: true });
+    } else {
+      document.querySelector('[data-action="toggle-preferences-sheet"]')?.focus({ preventScroll: true });
+    }
+  },
+  'close-preferences-sheet': () => {
+    if (!state.prefsSheetOpen) return;
+    state.prefsSheetOpen = false;
+    render();
+    document.querySelector('[data-action="toggle-preferences-sheet"]')?.focus({ preventScroll: true });
+  },
+  'select-pref-language': async control => {
+    const next = control.dataset.language === 'id' ? 'id' : 'en';
+    if (next === languageOf(state)) return;
+    await api('preferences', {
+      name: state.name,
+      tracking: state.account.tracking,
+      reduceMotion: state.reduceMotion,
+      irregularMode: Boolean(state.account.irregularMode),
+      cycleLength: state.account.cycleLength ?? null,
+      periodLength: state.account.periodLength ?? null,
+      language: next,
+    });
+    state.care.language = next;
+    try { localStorage.setItem('lunara-language', next); } catch {}
+    render();
+    document.querySelector(`[data-prefs-sheet] [data-action="select-pref-language"][data-language="${next}"]`)?.focus({ preventScroll: true });
+    notify(next === 'id' ? 'Bahasa diubah ke Bahasa Indonesia.' : 'Language switched to English.');
+  },
+  'toggle-reduce-motion': async () => {
+    const next = !state.reduceMotion;
+    await api('preferences', {
+      name: state.name,
+      tracking: state.account.tracking,
+      reduceMotion: next,
+      irregularMode: Boolean(state.account.irregularMode),
+      cycleLength: state.account.cycleLength ?? null,
+      periodLength: state.account.periodLength ?? null,
+      language: languageOf(state),
+    });
+    document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
+    render();
+    document.querySelector('[data-prefs-sheet] [data-action="toggle-reduce-motion"]')?.focus({ preventScroll: true });
+    notify(t(state.reduceMotion ? 'Reduced motion enabled.' : 'Reduced motion disabled.', languageOf(state)));
   },
   'toggle-breathing': control => toggleBreathing(control),
   'sync-tab': control => {
@@ -733,6 +902,7 @@ const actions = {
     const today = dateKey(new Date());
     state.syncDoneDate = state.syncDoneDate === today ? '' : today;
     setSyncDoneDate(state.syncDoneDate);
+    if (state.syncDoneDate) triggerHaptic(10);
     render();
     const doneBtn = document.querySelector('[data-action="toggle-sync-done"]');
     doneBtn?.focus({ preventScroll: true });
@@ -748,6 +918,7 @@ const actions = {
   'set-language': control => {
     const lang = control.dataset.language === 'id' ? 'id' : 'en';
     state.language = lang;
+    state.care.language = lang;
     try { localStorage.setItem('lunara-language', lang); } catch {}
     render();
   },
@@ -762,6 +933,7 @@ const actions = {
       periodLength: state.account.periodLength ?? null,
       language: next,
     });
+    state.care.language = next;
     try { localStorage.setItem('lunara-language', next); } catch {}
     render();
     notify(next === 'id' ? 'Bahasa diubah ke Bahasa Indonesia.' : 'Language switched to English.');
@@ -791,6 +963,8 @@ const actions = {
   },
   'lock-app': () => {
     if (!state.account?.hasPin) return;
+    state.prefsSheetOpen = false;
+    document.documentElement.classList.remove('sheet-locked');
     state.locked = true;
     setLockedStorage(true);
     render(true);
@@ -888,7 +1062,7 @@ const actions = {
   'close-dialog': () => closeDialogAnimated(dialog),
   'remove-period': async () => {
     await api('period/remove', { start: dialog.querySelector('[name="previous"]').value });
-    closeAndUpdate(currentPeriodAction(), 'Period removed.');
+    closeAndUpdate(currentPeriodAction(), t('Period removed.', languageOf(state)));
   },
   'logout': async () => {
     await api('logout', {});
@@ -1210,13 +1384,24 @@ document.addEventListener('click', event => {
     }
     return;
   }
+  const closePrefsLink = event.target.closest('[data-close-prefs]');
+  if (closePrefsLink) {
+    state.prefsSheetOpen = false;
+    return;
+  }
+  const trendPt = event.target.closest('[data-trend-point]');
+  if (trendPt) {
+    updateTrendTooltip(trendPt);
+    return;
+  }
   const control = event.target.closest('button[data-action],button[data-mood],button[data-date],button[data-care-prompt],button[data-care-followup],button[data-period-start]');
   if (!control) return;
   const { action, mood, date, carePrompt, careFollowup, periodStart } = control.dataset;
-  if (action && ['remove-period', 'logout', 'clear-care', 'kick-save', 'confirm-import', 'toggle-language'].includes(action)) write(actions[action], control);
+  if (action && ['remove-period', 'logout', 'clear-care', 'kick-save', 'confirm-import', 'toggle-language', 'select-pref-language', 'toggle-reduce-motion'].includes(action)) write(() => actions[action](control), control);
   else if (action && !(pendingWrite && action === 'close-dialog')) actions[action]?.(control);
   if (periodStart) periodModal(periodStart);
   if (mood && moods.includes(mood)) {
+    triggerHaptic(8);
     write(async () => {
       const day = dateKey(new Date());
       await api('mood', { date:day, mood });
@@ -1226,11 +1411,14 @@ document.addEventListener('click', event => {
         refreshTodayWeek();
         reveal(document.querySelector('[data-today-week-detail]'), { y:4, duration:200 });
       }
-      notify(`Mood saved as ${mood.toLowerCase()}.`);
+      const lang = languageOf(state);
+      notify(lang === 'id' ? `Suasana hati disimpan: ${t(mood, lang)}.` : `Mood saved as ${mood.toLowerCase()}.`);
     }, control);
   }
   if (date) {
     state.selectedDate = date;
+    state.cycleSheetOpen = true;
+    triggerHaptic(6);
     render();
     const selected = document.querySelector(`[data-date="${date}"]`);
     selected?.focus({ preventScroll:true });
@@ -1265,6 +1453,82 @@ document.addEventListener('click', event => {
 dialog.addEventListener('cancel', event => {
   event.preventDefault();
   if (!pendingWrite) closeDialogAnimated(dialog);
+});
+
+dialog.addEventListener('close', () => {
+  delete dialog.dataset.sheet;
+  periodPickerState = null;
+  document.documentElement.classList.toggle('sheet-locked', Boolean(state.prefsSheetOpen));
+});
+
+dialog.addEventListener('click', event => {
+  if (!periodPickerState || dialog.dataset.sheet !== 'period') return;
+  const today = dateKey(new Date());
+  const dayBtn = event.target.closest('[data-period-day]');
+  if (dayBtn && !dayBtn.disabled) {
+    const picked = dayBtn.dataset.periodDay;
+    if (!picked || picked > today) return;
+    if (periodPickerState.selecting === 'start' || picked < periodPickerState.start) {
+      periodPickerState.start = picked;
+      if (periodPickerState.end && periodPickerState.end < picked) {
+        periodPickerState.end = '';
+      }
+      periodPickerState.selecting = 'end';
+    } else {
+      periodPickerState.end = picked;
+      periodPickerState.ongoing = false;
+      periodPickerState.selecting = 'end';
+    }
+    triggerHaptic(6);
+    renderPeriodSheet(`[data-period-day="${picked}"]`);
+    return;
+  }
+
+  const navBtn = event.target.closest('[data-period-nav]');
+  if (navBtn && !navBtn.disabled) {
+    const delta = Number(navBtn.dataset.periodNav);
+    const shifted = new Date(Date.UTC(periodPickerState.viewYear, periodPickerState.viewMonth + delta, 1));
+    periodPickerState.viewYear = shifted.getUTCFullYear();
+    periodPickerState.viewMonth = shifted.getUTCMonth();
+    renderPeriodSheet(`[data-period-nav="${delta}"]`);
+    return;
+  }
+
+  const fieldBtn = event.target.closest('[data-period-field]');
+  if (fieldBtn) {
+    const nextField = fieldBtn.dataset.periodField === 'start' ? 'start' : 'end';
+    periodPickerState.selecting = nextField;
+    if (nextField === 'end' && periodPickerState.ongoing) {
+      periodPickerState.ongoing = false;
+    }
+    renderPeriodSheet(`[data-period-field="${nextField}"]`);
+    return;
+  }
+
+  const quickBtn = event.target.closest('[data-period-quick]');
+  if (quickBtn) {
+    const mode = quickBtn.dataset.periodQuick;
+    if (mode === 'today' || mode === 'yesterday') {
+      const target = mode === 'today' ? today : addDaysIso(today, -1);
+      periodPickerState.start = target;
+      if (periodPickerState.end && periodPickerState.end < target) periodPickerState.end = '';
+      periodPickerState.selecting = 'end';
+      const [y, m] = target.split('-').map(Number);
+      periodPickerState.viewYear = y;
+      periodPickerState.viewMonth = m - 1;
+    } else if (mode === 'ongoing') {
+      periodPickerState.ongoing = !periodPickerState.ongoing;
+      if (periodPickerState.ongoing) {
+        periodPickerState.end = '';
+        periodPickerState.selecting = 'end';
+      } else {
+        periodPickerState.end = periodPickerState.end || periodPickerState.start;
+        periodPickerState.selecting = 'end';
+      }
+    }
+    triggerHaptic(6);
+    renderPeriodSheet(`[data-period-quick="${mode}"]`);
+  }
 });
 
 dialog.addEventListener('change', event => {
@@ -1410,6 +1674,7 @@ const submit = {
   },
   async checkin(data) {
     if (!state.mood) throw new Error('Choose a mood before saving your check-in.');
+    triggerHaptic(10);
     await api('mood', { date: dateKey(new Date()), mood: state.mood, energy: optionalNumber(data.get('energy')), stress: optionalNumber(data.get('stress')) });
     refreshMoodSummary();
     notify('Check-in saved.');
@@ -1419,7 +1684,12 @@ const submit = {
     state.selectedDate = data.get('start');
     const [year, month] = state.selectedDate.split('-').map(Number);
     state.month = { year, month: month - 1 };
-    closeAndUpdate(currentPeriodAction(), 'Period saved.');
+    const lang = languageOf(state);
+    const est = state.analysis?.cycle?.next;
+    const savedMsg = est?.status === 'estimated' && est.from && est.to
+      ? `${t('Period saved.', lang)} ${t('Next estimate:', lang)} ${formatShortRange(est.from, est.to, lang)}.`
+      : t('Period saved.', lang);
+    closeAndUpdate(currentPeriodAction(), savedMsg);
   },
   async symptom(data, form) {
     await api('symptom', { ...Object.fromEntries(data), id: submissionId(form) });
@@ -1736,6 +2006,7 @@ document.addEventListener('submit', event => {
 
 window.addEventListener('hashchange', () => {
   const previousTab = document.querySelector('.mobile-nav [aria-current="page"]')?.getAttribute('href');
+  state.prefsSheetOpen = false;
   if (dialog.open) dialog.close();
   render(true);
   const nextTab = document.querySelector('.mobile-nav [aria-current="page"]');
@@ -1882,9 +2153,58 @@ document.addEventListener('pointerdown', event => {
     if (!trigger.isConnected) return;
     companionHoldTriggered = true;
     companionTapTimestamps = [];
+    triggerHaptic(12);
     triggerCompanionScene(trigger, { trigger: 'hold' });
   }, 500);
 });
+
+function updateTrendTooltip(point) {
+  const card = point.closest('.insight-trend-card');
+  const tip = card?.querySelector('[data-trend-tooltip]');
+  if (!card || !tip) return;
+  for (const btn of card.querySelectorAll('[data-trend-point]')) {
+    btn.setAttribute('aria-pressed', String(btn === point));
+  }
+  const lang = languageOf(state);
+  const { date, mood, energy, stress } = point.dataset;
+  const parts = [date, mood, energy ? `${t('Energy', lang)} ${energy}/5` : '', stress ? `${t('Stress', lang)} ${stress}/5` : ''].filter(Boolean);
+  tip.textContent = parts.join(' · ');
+}
+
+document.addEventListener('pointerenter', event => {
+  const pt = event.target?.closest?.('[data-trend-point]');
+  if (pt) updateTrendTooltip(pt);
+}, true);
+
+document.addEventListener('focusin', event => {
+  const pt = event.target?.closest?.('[data-trend-point]');
+  if (pt) updateTrendTooltip(pt);
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !dialog.open) {
+    if (state.prefsSheetOpen) {
+      state.prefsSheetOpen = false;
+      render();
+      document.querySelector('[data-action="toggle-preferences-sheet"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (state.cycleSheetOpen) {
+      state.cycleSheetOpen = false;
+      render();
+      document.querySelector(`[data-date="${state.selectedDate}"]`)?.focus({ preventScroll: true });
+    }
+  }
+});
+
+let scrollHeaderRaf = 0;
+window.addEventListener('scroll', () => {
+  if (scrollHeaderRaf) return;
+  scrollHeaderRaf = requestAnimationFrame(() => {
+    scrollHeaderRaf = 0;
+    document.documentElement.classList.toggle('is-scrolled', window.scrollY > 14);
+  });
+}, { passive: true });
 
 for (const evName of ['pointerup', 'pointercancel']) {
   document.addEventListener(evName, clearCompanionHold);

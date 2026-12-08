@@ -58,7 +58,11 @@ export function renderOpeningSplash({ lang = 'en', reduceMotion = false, error =
             <button class="action primary" type="button" id="retry">${escapeHtml(copy.retry)}</button>
           </div>`
         : `<div class="opening-loader">
-            <div class="opening-loader-track" aria-hidden="true"><span class="opening-loader-bar"></span></div>
+            <div class="opening-pulse" aria-hidden="true">
+              <span class="opening-pulse-dot"></span>
+              <span class="opening-pulse-dot"></span>
+              <span class="opening-pulse-dot"></span>
+            </div>
             <p class="opening-status" role="status">${escapeHtml(copy.status)}</p>
           </div>`}
     </section>

@@ -3,6 +3,7 @@ import { CYCLE_SYNC_PHASES, getCycleSyncPlan, resolveSyncPhase } from './cycle-s
 import { languageOf, t } from './i18n.js';
 import { moodAssetSlug, normalizeSpiritMood, renderLumiRig, renderMoodCompanion, renderSpiritRig } from './mood-companion.js';
 import { getSymptomMeta, renderSymptomIcon, renderSymptomPreview } from './symptom-visuals.js';
+import { projectCycleForecasts } from './period-picker.js';
 import { pregnancyChecklist } from './pregnancy-data.js';
 import { buildReport, defaultReportRange, reportSections } from './report-data.js';
 import { articles, categories, findArticles } from './wellness-data.js';
@@ -85,12 +86,34 @@ export function dateKey(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
 }
 
-const dateLabel = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const metricNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
-const formatDate = (day, format = dateLabel) => format.format(new Date(day + 'T00:00:00Z'));
-const formatMetric = value => metricNumber.format(value);
-const quantity = (count, singular, plural = singular + 's') => `${count} ${count === 1 ? singular : plural}`;
+const dateLabels = {
+  en: new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+  id: new Intl.DateTimeFormat('id-ID', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+};
+const shortDates = {
+  en: new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+  id: new Intl.DateTimeFormat('id-ID', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+};
+const dateLabel = dateLabels.en;
+const shortDate = shortDates.en;
+const metricNumbers = {
+  en: new Intl.NumberFormat('en', { maximumFractionDigits: 1 }),
+  id: new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }),
+};
+const formatDate = (day, format = dateLabel, lang = 'en') => {
+  const effectiveLang = typeof format === 'string' ? format : lang;
+  const resolvedFmt = typeof format === 'string'
+    ? (effectiveLang === 'id' ? dateLabels.id : dateLabels.en)
+    : effectiveLang === 'id'
+      ? (format === shortDates.en ? shortDates.id : dateLabels.id)
+      : format;
+  return resolvedFmt.format(new Date(day + 'T00:00:00Z'));
+};
+const formatMetric = (value, lang = 'en') => (lang === 'id' ? metricNumbers.id : metricNumbers.en).format(value);
+const quantity = (count, singular, plural = singular + 's', lang = 'en') => {
+  if (lang === 'id') return `${count} ${t(count === 1 ? singular : plural, 'id')}`;
+  return `${count} ${count === 1 ? singular : plural}`;
+};
 const completeRange = range => range.end !== null && range.source !== 'start-only' && (range.source !== 'legacy' || range.start !== range.end);
 
 const estimateReasons = {
@@ -110,8 +133,8 @@ function periodEstimate(analysis, detail = false, lang = 'en') {
     return `<div class="estimate"><h2>${t('Next period estimate', lang)}</h2><p>${t(estimateReasons[next?.status] ?? estimateReasons['insufficient-history'], lang)}</p></div>`;
   }
   return `<div class="estimate"><div class="section-top"><h2>${t('Next period start', lang)}</h2><span class="estimate-tag">${t('Estimate', lang)}</span></div>
-    <p class="estimate-date"><time datetime="${next.date}">${formatDate(next.date)}</time></p>
-    <p>${t('Estimated window', lang)} ${formatDate(next.from)} – ${formatDate(next.to)}</p>
+    <p class="estimate-date"><time datetime="${next.date}">${formatDate(next.date, dateLabel, lang)}</time></p>
+    <p>${t('Estimated window', lang)} ${formatDate(next.from, dateLabel, lang)} – ${formatDate(next.to, dateLabel, lang)}</p>
     ${detail ? `<p>${t('Based on', lang)} ${next.intervalsUsed} ${t('recent intervals between logged starts. Unlogged periods can affect the estimate. Fertility and ovulation remain undetermined.', lang)}</p>` : ''}
   </div>`;
 }
@@ -132,8 +155,8 @@ function phaseLabel(analysis, lang = 'en') {
 function dailyInsightCopy(analysis, lang = 'en') {
   if (analysis?.goalMode === 'pregnancy' && analysis?.pregnancy) {
     return lang === 'id'
-      ? `Pelacakan kehamilan: Minggu ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} hari (HPL ${formatDate(analysis.pregnancy.dueDate)}).`
-      : `Pregnancy tracking: Week ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} days (estimated due date ${formatDate(analysis.pregnancy.dueDate)}).`;
+      ? `Pelacakan kehamilan: Minggu ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} hari (HPL ${formatDate(analysis.pregnancy.dueDate, dateLabel, lang)}).`
+      : `Pregnancy tracking: Week ${analysis.pregnancy.weeks} + ${analysis.pregnancy.days} days (estimated due date ${formatDate(analysis.pregnancy.dueDate, dateLabel, lang)}).`;
   }
   if (analysis?.goalMode === 'perimenopause') {
     return t('Perimenopause: cycle intervals can shift. Logging start dates, flow, sleep, hot flashes, and night sweats builds a clear timeline for your clinician.', lang);
@@ -378,7 +401,7 @@ function cycleAtAGlance(image, state, today, paused) {
       </div>
     </div>
     ${paused ? `<div class="cycle-actions">${link('privacy', t('Manage tracking', lang), { style:'secondary' })}</div>` : `
-      ${latest ? `<div class="cycle-estimate"><div><strong>${t('Next period', lang)}</strong><p>${next?.status === 'estimated' ? `${formatDate(next.from)} – ${formatDate(next.to)}` : t(estimateReasons[next?.status] ?? estimateReasons['insufficient-history'], lang)}</p></div>${next?.status === 'estimated' ? `<span>${t('Estimate', lang)}</span>` : ''}</div>` : ''}
+      ${latest ? `<div class="cycle-estimate"><div><strong>${t('Next period', lang)}</strong><p>${next?.status === 'estimated' ? `${formatDate(next.from, dateLabel, lang)} – ${formatDate(next.to, dateLabel, lang)}` : t(estimateReasons[next?.status] ?? estimateReasons['insufficient-history'], lang)}</p></div>${next?.status === 'estimated' ? `<span>${t('Estimate', lang)}</span>` : ''}</div>` : ''}
       <div class="cycle-actions">${button('today-period-dialog', periodAction, { glyph:periodAction === t('Edit period', lang) ? 'calendar' : 'plus' })}</div>`}
   </section>`;
 }
@@ -437,12 +460,12 @@ export function renderTodayWeek(image, state, today) {
     const active = day === selected;
     const moodSlug = moodAssetSlug(day.mood?.mood);
     const markers = [
-      day.mood && ['Mood', moodSlug ? image('mood/' + moodSlug, { decorative:true }) : icon(insightFilters.mood.icon)],
-      day.symptoms.length && ['Symptoms', icon(insightFilters.symptoms.icon)],
-      day.sleep && ['Sleep', icon(insightFilters.sleep.icon)],
+      day.mood && [t('Mood', lang), moodSlug ? image('mood/' + moodSlug, { decorative:true }) : icon(insightFilters.mood.icon)],
+      day.symptoms.length && [t('Symptoms', lang), icon(insightFilters.symptoms.icon)],
+      day.sleep && [t('Sleep', lang), icon(insightFilters.sleep.icon)],
     ].filter(Boolean);
     const label = markers.length ? markers.map(([name]) => name).join(', ') : t('No records', lang);
-    return `<button type="button" data-today-week-day="${day.date}" aria-pressed="${active}" ${day.date === today ? 'aria-current="date"' : ''} ${active ? '' : 'tabindex="-1"'} aria-label="${formatDate(day.date)}, ${label}">
+    return `<button type="button" data-today-week-day="${day.date}" aria-pressed="${active}" ${day.date === today ? 'aria-current="date"' : ''} ${active ? '' : 'tabindex="-1"'} aria-label="${formatDate(day.date, dateLabel, lang)}, ${label}">
       <span>${weekday.format(new Date(day.date + 'T00:00:00Z'))}</span><time datetime="${day.date}">${Number(day.date.slice(-2))}</time><span class="today-week-marks" aria-hidden="true">${markers.map(([,mark]) => mark).join('')}</span>
     </button>`;
   });
@@ -453,8 +476,8 @@ export function renderTodayWeek(image, state, today) {
     </div>` : '';
   return `<section class="surface today-week" data-today-week aria-labelledby="today-week-title">
     <h2 id="today-week-title">${t('Last 7 days', lang)}</h2>
-    <div class="today-week-days" role="group" aria-label="Daily records. Use left and right arrow keys to choose a date.">${dayButtons.join('')}</div>
-    <div data-today-week-detail>${insightDayDetail(selected, { showTime:true })}${actions}</div>
+    <div class="today-week-days" role="group" aria-label="${escapeHtml(t('Last 7 days', lang))}">${dayButtons.join('')}</div>
+    <div data-today-week-detail>${insightDayDetail(selected, { showTime:true, lang })}${actions}</div>
   </section>`;
 }
 
@@ -514,6 +537,8 @@ export function renderTodayCare(image, state, today) {
   return `<a class="surface today-care" href="#/companion${paused ? '' : '?prompt=' + carePrompt}" data-today-care><span class="care-avatar-halo">${renderLumiRig(image, { className:'care-avatar-mini', decorative:true, mode:'idle', reduceMotion: state.reduceMotion })}</span><div><div class="care-title-row"><h2>${t(paused ? 'AI Care history' : 'Ask Lumi', lang)}</h2><span class="care-badge">AI Care</span></div><p>${paused ? t('Read your previous conversations.', lang) : escapeHtml(careDraft(carePrompt, state))}</p></div>${icon('chevron')}</a>`;
 }
 
+
+
 function home(image, state) {
   const lang = languageOf(state);
   const now = new Date();
@@ -526,10 +551,9 @@ function home(image, state) {
   const symptomCount = todaySymptoms.length;
   const sleepEntry = state.sleep.find(entry => entry.date === today);
   const fertilityEntry = (state.fertility ?? []).find(entry => entry.date === today);
-  const wellbeing = state.analysis?.wellness?.wellbeing;
   const goalMode = state.account?.goalMode ?? 'cycle';
   const fertilityStatus = fertilityEntry
-    ? [fertilityEntry.bbt ? `${fertilityEntry.bbt}°C` : '', fertilityEntry.lh ? `LH ${fertilityEntry.lh}` : '', fertilityEntry.mucus ?? '', fertilityEntry.flow ?? ''].filter(Boolean).join(' · ')
+    ? [fertilityEntry.bbt ? `${fertilityEntry.bbt}°C` : '', fertilityEntry.lh ? `LH ${t(fertilityEntry.lh, lang)}` : '', fertilityEntry.mucus ? t(fertilityEntry.mucus, lang) : '', fertilityEntry.flow ? t(fertilityEntry.flow, lang) : ''].filter(Boolean).join(' · ')
     : t('No entry today', lang);
   const week = state.analysis?.pregnancy?.weeks ?? null;
   const completedSet = new Set(state.pregnancyChecklist ?? []);
@@ -545,16 +569,7 @@ function home(image, state) {
     <div class="home-grid" data-phase="${phaseTheme}">
       <div class="home-col home-col--left">
         ${cycleAtAGlance(image, state, today, paused)}
-        ${paused ? '' : `<section class="surface prose today-insight" data-phase="${phaseTheme}" aria-labelledby="daily-insight-heading">
-          <div class="section-top"><h2 id="daily-insight-heading">${t('Daily insight', lang)}</h2>${wellbeing?.score != null ? `<span class="estimate-tag">Well-being ${wellbeing.score}/100 · ${wellbeing.label}</span>` : ''}</div>
-          <div class="today-insight-body">
-            ${image(phaseCompanionAsset(state.analysis), { className: 'insight-companion-art', decorative: true, eager: true })}
-            <div>
-              <p>${escapeHtml(dailyInsightCopy(state.analysis, lang))}</p>
-              ${goalMode === 'pregnancy' ? `<p><a class="action secondary" href="#/pregnancy">${t('Pregnancy checklist', lang)} (${doneCount}/${thisWeekItems.length})</a></p>` : ''}
-            </div>
-          </div>
-        </section>`}
+        ${!paused && goalMode === 'pregnancy' ? `<div class="home-pregnancy-link"><a class="action secondary" href="#/pregnancy">${t('Pregnancy checklist', lang)} (${doneCount}/${thisWeekItems.length})</a></div>` : ''}
         ${renderCycleSyncCard(state, today, paused, lang)}
         ${renderTodayCare(image, state, today)}
       </div>
@@ -563,13 +578,13 @@ function home(image, state) {
           <div class="choice-grid">${moodChoices(image, state.mood, paused, lang, { liveSelected: !state.reduceMotion })}</div>
           <div class="today-checkin" data-today-checkin aria-live="polite">${checkIn ? `<span>${escapeHtml(t(checkIn.mood, lang))} ${t('logged', lang)}</span>${checkIn.energy == null ? '' : `<span class="today-energy">${t('Energy', lang)} ${checkIn.energy}/5</span>`}${checkIn.stress == null ? '' : `<span class="today-stress">${t('Stress', lang)} ${checkIn.stress}/5</span>`}${moodValidations[checkIn.mood] ? `<p class="mood-validation">${escapeHtml(t(moodValidations[checkIn.mood], lang))}</p>` : ''}` : ''}</div>
         </section>
-        ${renderTodayWeek(image, state, today)}
-        <section class="today-logs" aria-label="Daily logs">
+        <section class="today-logs" aria-label="${escapeHtml(t('Quick log', lang))}">
           ${todayLog(image, paused, 'symptoms', 'symptom-dialog', t(symptomCount ? 'Log another symptom' : 'Log symptom', lang), symptomCount ? `${symptomCount} ${t(symptomCount === 1 ? 'entry today' : 'entries today', lang)}` : t('No entries today', lang), lang)}
           ${todayLog(image, paused, 'sleep', 'sleep-dialog', t(sleepEntry ? 'Edit sleep' : 'Log sleep', lang), sleepEntry ? `${Math.floor(sleepEntry.minutes / 60)} ${t('h', lang)} ${sleepEntry.minutes % 60} ${t('min', lang)}` : t('No entry today', lang), lang)}
           ${goalMode === 'pregnancy' ? '' : todayLog(image, paused, 'fertility', 'fertility-dialog', t(fertilityEntry ? 'Edit body signals' : 'Log body signals', lang), fertilityStatus, lang)}
           <a class="surface today-log" data-log-kind="habits" href="#/habits">${image('editorial/today-habits', { className:'today-log-art', decorative:true, eager:true })}<span><strong>${t('Habits & meds', lang)}</strong><span>${escapeHtml(habitsStatus)}</span></span></a>
         </section>
+        ${renderTodayWeek(image, state, today)}
       </div>
     </div>`;
 }
@@ -638,17 +653,17 @@ function renderDayInspector(image, state, context) {
     rows.push(`<div class="inspector-row"><dt>${t('Mood', lang)}</dt><dd class="inspector-mood-val">${miniMood}<span>${escapeHtml(t(moodEntry.mood, lang))}${metrics ? ` · ${metrics}` : ''}</span></dd></div>`);
   }
   if (daySymptoms.length) {
-    const chips = daySymptoms.map(entry => `<span class="inspector-chip">${escapeHtml(entry.name)} · ${escapeHtml(entry.severity)}${entry.time ? ` · ${escapeHtml(entry.time)}` : ''}</span>`).join('');
+    const chips = daySymptoms.map(entry => `<span class="inspector-chip">${escapeHtml(t(entry.name, lang))} · ${escapeHtml(t(entry.severity, lang))}${entry.time ? ` · ${escapeHtml(entry.time)}` : ''}</span>`).join('');
     rows.push(`<div class="inspector-row"><dt>${t('Symptoms', lang)}</dt><dd class="inspector-chips">${chips}</dd></div>`);
   }
   if (sleepEntry) {
-    rows.push(`<div class="inspector-row"><dt>${t('Sleep', lang)}</dt><dd>${Math.floor(sleepEntry.minutes / 60)} h ${sleepEntry.minutes % 60} min · ${escapeHtml(sleepEntry.quality)}</dd></div>`);
+    rows.push(`<div class="inspector-row"><dt>${t('Sleep', lang)}</dt><dd>${Math.floor(sleepEntry.minutes / 60)} ${t('h', lang)} ${sleepEntry.minutes % 60} ${t('min', lang)} · ${escapeHtml(t(sleepEntry.quality, lang))}</dd></div>`);
   }
   if (fertilityEntry && (fertilityEntry.bbt != null || fertilityEntry.mucus || fertilityEntry.lh)) {
     const bodyParts = [
       fertilityEntry.bbt != null ? `BBT ${fertilityEntry.bbt}°C` : '',
-      fertilityEntry.mucus ? escapeHtml(fertilityEntry.mucus) : '',
-      fertilityEntry.lh ? `LH ${escapeHtml(fertilityEntry.lh)}` : '',
+      fertilityEntry.mucus ? escapeHtml(t(fertilityEntry.mucus, lang)) : '',
+      fertilityEntry.lh ? `LH ${escapeHtml(t(fertilityEntry.lh, lang))}` : '',
     ].filter(Boolean).join(' · ');
     rows.push(`<div class="inspector-row"><dt>${t('Body signals', lang)}</dt><dd>${bodyParts}</dd></div>`);
   }
@@ -663,13 +678,15 @@ function renderDayInspector(image, state, context) {
           <button type="button" class="action secondary" data-action="cycle-fertility-dialog" data-cycle-date="${activeDate}">${icon('cycle')}<span>${t('Body signals', lang)}</span></button>
         </div>`
       : '';
-  return `<section class="surface day-inspector" data-cycle-inspector aria-labelledby="cycle-inspector-title">
+  return `<section class="surface day-inspector" data-cycle-inspector data-open="${Boolean(state.cycleSheetOpen)}" aria-labelledby="cycle-inspector-title">
+    <div class="sheet-handle" aria-hidden="true"><span></span></div>
     <div class="inspector-head">
       <div class="inspector-art">${image(info.asset, { className: 'inspector-avatar', eager: true, decorative: true })}</div>
       <div class="inspector-title">
-        <div class="inspector-date-row"><h2 id="cycle-inspector-title"><time datetime="${activeDate}">${formatDate(activeDate)}</time></h2>${info.badge ? `<span class="inspector-badge">${escapeHtml(info.badge)}</span>` : ''}</div>
+        <div class="inspector-date-row"><h2 id="cycle-inspector-title"><time datetime="${activeDate}">${formatDate(activeDate, dateLabel, lang)}</time></h2>${info.badge ? `<span class="inspector-badge">${escapeHtml(info.badge)}</span>` : ''}</div>
         <p class="inspector-phase">${escapeHtml(info.subtitle)}</p>
       </div>
+      <button type="button" class="icon-button inspector-close-btn" data-action="close-day-sheet" aria-label="${escapeHtml(t('Close details', lang))}">${icon('close')}</button>
     </div>
     <p class="insight-announcement" data-cycle-announcement aria-live="polite"></p>
     ${hasLogs ? `<dl class="inspector-rows">${rows.join('')}</dl>` : `<p class="inspector-empty">${activeDate > today ? t('Forecasts are planning estimates only.', lang) : t('No daily logs recorded for this date yet.', lang)}</p>`}
@@ -698,12 +715,12 @@ function renderCycleHistory(image, state, today, lang) {
   const scaleMax = Math.max(35, ...enriched.map(item => Math.max(item.intervalDays ?? 0, item.bleedDays)));
   const rows = [...enriched].reverse().map(({ range, bleedDays, intervalDays, ongoing }) => {
     const status = range.end === null
-      ? 'End date open'
+      ? t('End date open', lang)
       : !completeRange(range)
-        ? 'Start recorded'
+        ? t('Start recorded', lang)
         : range.end === range.start
-          ? 'One day'
-          : `to ${range.end}`;
+          ? t('One day', lang)
+          : (lang === 'id' ? `s/d ${range.end}` : `to ${range.end}`);
     const cycleWidth = intervalDays ? Math.min(100, Math.max(16, Math.round((intervalDays / scaleMax) * 100))) : Math.min(100, Math.max(18, Math.round((bleedDays / scaleMax) * 100)));
     const bleedWidth = Math.min(100, Math.max(14, Math.round((bleedDays / (intervalDays || scaleMax)) * 100)));
     const bleedText = completeRange(range) ? `${bleedDays} ${t(bleedDays === 1 ? 'day' : 'days', lang)} ${t('bleed', lang)}` : t('Start recorded', lang);
@@ -720,8 +737,10 @@ function renderCycleHistory(image, state, today, lang) {
         <span class="cycle-bar-meta">${escapeHtml([bleedText, cycleText].filter(Boolean).join(' · '))}</span>
       </div>
     </li>`;
-  }).join('');
-  return `<section class="surface history cycle-history"><h2>${t('Period history', lang)}</h2><ul class="cycle-bars">${rows}</ul></section>`;
+  });
+  const visibleRows = rows.slice(0, 5);
+  const extraRows = rows.slice(5);
+  return `<section class="surface history cycle-history"><h2>${t('Period history', lang)}</h2><ul class="cycle-bars">${visibleRows.join('')}</ul>${extraRows.length ? `<details class="mood-history-more"><summary>${t('See all history', lang)} (${rows.length})</summary><ul class="cycle-bars">${extraRows.join('')}</ul></details>` : ''}</section>`;
 }
 
 function cycle(image, state) {
@@ -733,8 +752,11 @@ function cycle(image, state) {
   const layer = ['all', 'cycle', 'mood'].includes(state.calendarLayer) ? state.calendarLayer : 'all';
   const paused = state.account?.consent === false;
   const next = paused ? null : state.analysis?.cycle.next;
-  const hasEstimate = next?.status === 'estimated';
-  const fertileWindow = paused || state.account?.goalMode === 'perimenopause' ? null : state.analysis?.cycle?.estimatedPhase?.fertileWindow;
+  const forecasts = paused ? { periodWindows: [], fertileWindows: [] } : projectCycleForecasts(state.analysis, 3);
+  const hasEstimate = forecasts.periodWindows.length > 0;
+  const hideFertile = paused || state.account?.goalMode === 'perimenopause' || state.account?.goalMode === 'pregnancy';
+  const fertileWindows = hideFertile ? [] : forecasts.fertileWindows;
+  const fertileWindow = fertileWindows[0] ?? null;
 
   const moodByDate = new Map(state.moods.map(entry => [entry.date, entry]));
   const symptomsByDate = new Map();
@@ -749,8 +771,8 @@ function cycle(image, state) {
     if (day === null) return null;
     const date = dateKey(new Date(year, month, day));
     const logged = state.cycles.some(range => date === range.start || (completeRange(range) && range.start <= date && date <= range.end));
-    const predicted = !logged && hasEstimate && next.from <= date && date <= next.to;
-    const fertile = !logged && !predicted && fertileWindow && fertileWindow.from <= date && date <= fertileWindow.to;
+    const predicted = !logged && forecasts.periodWindows.some(win => win.from <= date && date <= win.to);
+    const fertile = !logged && !predicted && fertileWindows.some(win => win.from <= date && date <= win.to);
     const kind = logged ? 'logged' : predicted ? 'predicted' : fertile ? 'fertile' : '';
     return { day, date, kind };
   });
@@ -803,9 +825,9 @@ function cycle(image, state) {
 
   const activeKind = state.cycles.some(range => activeDate === range.start || (completeRange(range) && range.start <= activeDate && activeDate <= range.end))
     ? 'logged'
-    : hasEstimate && next.from <= activeDate && activeDate <= next.to
+    : forecasts.periodWindows.some(win => win.from <= activeDate && activeDate <= win.to)
       ? 'predicted'
-      : fertileWindow && fertileWindow.from <= activeDate && activeDate <= fertileWindow.to
+      : fertileWindows.some(win => win.from <= activeDate && activeDate <= win.to)
         ? 'fertile'
         : '';
 
@@ -826,10 +848,44 @@ function cycle(image, state) {
     ['cycle', t('Cycle', lang)],
     ['mood', t('Mood', lang)],
   ];
+  const calendarView = state.calendarView === 'week' ? 'week' : 'month';
+  const weekdayHeaders = lang === 'id'
+    ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+    : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  let calendarBody = `<div class="calendar-grid-scroll"><div class="calendar-grid" role="group" aria-label="${title}">${weekdayHeaders.map(d => `<span>${d}</span>`).join('')}${cells}</div></div>`;
+  if (calendarView === 'week') {
+    const anchor = new Date(activeDate + 'T00:00:00Z');
+    const offsetMon = (anchor.getUTCDay() + 6) % 7;
+    const monday = new Date(anchor);
+    monday.setUTCDate(anchor.getUTCDate() - offsetMon);
+    const weekCards = Array.from({ length: 7 }, (_, idx) => {
+      const cur = new Date(monday);
+      cur.setUTCDate(monday.getUTCDate() + idx);
+      const date = cur.toISOString().slice(0, 10);
+      const dayNum = cur.getUTCDate();
+      const logged = state.cycles.some(range => date === range.start || (completeRange(range) && range.start <= date && date <= range.end));
+      const predicted = !logged && forecasts.periodWindows.some(win => win.from <= date && date <= win.to);
+      const fertile = !logged && !predicted && fertileWindows.some(win => win.from <= date && date <= win.to);
+      const kind = logged ? 'logged' : predicted ? 'predicted' : fertile ? 'fertile' : '';
+      const moodEntry = moodByDate.get(date);
+      const moodSlug = moodAssetSlug(moodEntry?.mood);
+      const daySymptoms = symptomsByDate.get(date) ?? [];
+      const sleepEntry = sleepByDate.get(date);
+      const fertilityEntry = fertilityByDate.get(date);
+      const statusLabel = kind === 'logged' ? t('Period logged', lang) : kind === 'predicted' ? t('Estimated start', lang) : kind === 'fertile' ? t('Estimated fertile window', lang) : '';
+      return `<button type="button" data-date="${date}" class="week-timeline-item${kind ? ' ' + kind : ''}" aria-pressed="${activeDate === date}" ${date === today ? 'aria-current="date"' : ''}>
+        <span class="week-timeline-day">${weekdayHeaders[idx]}</span>
+        <strong class="week-timeline-num">${dayNum}</strong>
+        <span class="week-timeline-meta">${statusLabel ? `<span class="week-timeline-tag">${escapeHtml(statusLabel)}</span>` : ''}${moodSlug ? image('mood/' + moodSlug, { className: 'cal-mood-mini', decorative: true }) : ''}${daySymptoms.length ? `<span class="week-timeline-dot">${daySymptoms.length} ${t('Symptoms', lang)}</span>` : ''}${sleepEntry ? `<span class="week-timeline-dot">${Math.floor(sleepEntry.minutes / 60)}h</span>` : ''}${fertilityEntry?.bbt != null ? `<span class="week-timeline-dot">${fertilityEntry.bbt}°</span>` : ''}</span>
+      </button>`;
+    }).join('');
+    calendarBody = `<div class="calendar-week-timeline" role="group" aria-label="${escapeHtml(t('Timeline', lang))}">${weekCards}</div>`;
+  }
 
   return `${heading(t('Cycle tracker', lang), t('Review your history and log period days.', lang))}
     <div class="cycle-bento">
-      <section class="surface calendar" data-layer="${layer}">
+      <section class="surface calendar" data-layer="${layer}" data-view="${calendarView}">
         <div class="calendar-head">
           <div class="calendar-title">
             <button class="icon-button" data-action="month-back" aria-label="Previous month">${icon('chevronBack')}</button>
@@ -838,12 +894,16 @@ function cycle(image, state) {
           </div>
           <div class="calendar-controls">
             <button type="button" class="action secondary calendar-today-btn" data-action="month-today">${t('Today', lang)}</button>
+            <div class="calendar-view-toggle" role="group" aria-label="${escapeHtml(t('Calendar view', lang))}">
+              <button type="button" class="layer-pill" data-action="calendar-view" data-view="month" aria-pressed="${calendarView === 'month'}">${t('Month', lang)}</button>
+              <button type="button" class="layer-pill" data-action="calendar-view" data-view="week" aria-pressed="${calendarView === 'week'}">${t('Week', lang)}</button>
+            </div>
             <div class="calendar-layers" role="group" aria-label="Calendar layers">
               ${layerOptions.map(([id, label]) => `<button type="button" class="layer-pill" data-action="calendar-layer" data-layer="${id}" aria-pressed="${layer === id}">${label}</button>`).join('')}
             </div>
           </div>
         </div>
-        <div class="calendar-grid" role="group" aria-label="${title}"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>${cells}</div>
+        ${calendarBody}
         <div class="calendar-key">
           <span><i class="today" aria-hidden="true"></i> ${t('Today', lang)}</span>
           <span><i class="logged" aria-hidden="true"></i> ${t('Logged period', lang)}</span>
@@ -851,12 +911,29 @@ function cycle(image, state) {
           ${fertileWindow ? `<span><i class="fertile" aria-hidden="true"></i> ${t('Estimated fertile window', lang)}</span>` : ''}
           ${layer !== 'cycle' ? `<span><i class="symptom-key" aria-hidden="true"></i> ${t('Symptoms', lang)}</span><span><i class="body-key" aria-hidden="true"></i> ${t('Body signals', lang)} / ${t('Sleep', lang)}</span>` : ''}
         </div>
-        <div class="actions">${paused ? link('privacy', t('Manage tracking', lang), { style: 'secondary', glyph: 'right' }) : button('period-dialog', t('Log period', lang), { glyph: 'calendar' })}${link('fertility', t('Body signals & BBT', lang), { style: 'secondary' })}</div>
+        ${(hasEstimate || fertileWindow) ? `<p class="analysis-note calendar-uncertainty-note">${t('Estimates are for planning only and are not a reliable method of contraception.', lang)}</p>` : ''}
+        <p class="calendar-tap-hint">${t('Tap a date to view or log details.', lang)}</p>
+        ${!paused && state.account?.goalMode !== 'pregnancy' ? (() => {
+          const isOpenPeriod = Boolean(state.analysis?.cycle?.openPeriod);
+          const adaptiveMessage = next?.status === 'expired-window'
+            ? t('Period later than estimated? Log it when it starts to adjust your schedule.', lang)
+            : next?.status === 'variable-history'
+              ? t('Your cycle varied recently. Log each period so LUNARA adapts to your latest rhythm.', lang)
+              : t('Estimates adjust automatically whenever you log a period.', lang);
+          return `<div class="calendar-adaptive-card">
+            <p class="calendar-adaptive-copy">${escapeHtml(adaptiveMessage)}</p>
+            <div class="calendar-adaptive-actions">
+              <button type="button" class="action secondary" data-action="quick-period-today">${escapeHtml(t(isOpenPeriod ? 'Mark period ended' : 'Period started today', lang))}</button>
+              ${button('period-dialog', t('Log period', lang), { glyph: 'plus' })}
+              ${link('fertility', t('Body signals & BBT', lang), { style: 'secondary' })}
+            </div>
+          </div>`;
+        })() : `<div class="actions">${paused ? link('privacy', t('Manage tracking', lang), { style: 'secondary', glyph: 'right' }) : button('period-dialog', t('Log period', lang), { glyph: 'calendar' })}${link('fertility', t('Body signals & BBT', lang), { style: 'secondary' })}</div>`}
       </section>
       <div class="stack cycle-bento-side">
         ${inspector}
         <section class="surface prose cycle-summary">${periodEstimate(state.analysis, true, lang)}<p class="phase-today">${phaseLabel(state.analysis, lang)}</p></section>
-        <section class="surface phase-list"><h2>${t('Learn about cycle phases', lang)}</h2><div class="phase-list-grid">${phases.map(([slug, name]) => `<a href="#/cycle-details?phase=${slug}">${image('cycle/' + slug, { decorative: true })}<span>${name}</span>${icon('right')}</a>`).join('')}</div></section>
+        <section class="surface phase-list"><h2>${t('Learn about cycle phases', lang)}</h2><div class="phase-list-grid">${phases.map(([slug, name]) => `<a href="#/cycle-details?phase=${slug}">${image('cycle/' + slug, { decorative: true })}<span>${t(name, lang)}</span>${icon('right')}</a>`).join('')}</div></section>
       </div>
     </div>
     ${renderCycleHistory(image, state, today, lang)}`;
@@ -888,8 +965,13 @@ function mood(image, state) {
       ${levelPicker(t('Stress', lang), 'stress', current?.stress, lang)}
     </div>
     <button class="action primary" type="submit">${t('Save check-in', lang)}</button></form>
-    <form class="form-stack" data-form="journal"><label class="field"><span>${t('Journal entry', lang)}</span><textarea name="entry" rows="4" maxlength="500" required placeholder="${escapeHtml(t('What’s on your mind?', lang))}"></textarea></label><button class="action primary" type="submit">${t('Save entry', lang)}</button></form>`}</section>
-    <div class="stack">${state.moods.length ? `<section class="surface prose"><h2>${t('Check-in history', lang)}</h2><ul class="entry-list">${state.moods.map(entry => `<li><strong>${entry.date}</strong> <span>${t(entry.mood, lang)}</span>${entry.energy === null ? '' : ` <span>${t('Energy', lang)} ${entry.energy}/5</span>`}${entry.stress === null ? '' : ` <span>${t('Stress', lang)} ${entry.stress}/5</span>`}</li>`).join('')}</ul></section>` : ''}
+    <details class="mood-journal-disclosure"><summary>${t('Optional journal', lang)}</summary><form class="form-stack" data-form="journal"><label class="field"><span>${t('Journal entry', lang)}</span><textarea name="entry" rows="4" maxlength="500" required placeholder="${escapeHtml(t('What’s on your mind?', lang))}"></textarea></label><button class="action primary" type="submit">${t('Save entry', lang)}</button></form></details>`}</section>
+    <div class="stack">${state.moods.length ? (() => {
+      const renderMoodRow = entry => `<li><strong>${entry.date}</strong> <span>${t(entry.mood, lang)}</span>${entry.energy === null ? '' : ` <span>${t('Energy', lang)} ${entry.energy}/5</span>`}${entry.stress === null ? '' : ` <span>${t('Stress', lang)} ${entry.stress}/5</span>`}</li>`;
+      const recentRows = state.moods.slice(0, 5).map(renderMoodRow).join('');
+      const extraRows = state.moods.slice(5).map(renderMoodRow).join('');
+      return `<section class="surface prose"><h2>${t('Check-in history', lang)}</h2><ul class="entry-list">${recentRows}</ul>${extraRows ? `<details class="mood-history-more"><summary>${t('See all history', lang)} (${state.moods.length})</summary><ul class="entry-list">${extraRows}</ul></details>` : ''}</section>`;
+    })() : ''}
     ${state.journal.length ? `<section class="surface prose"><h2>${t('Journal entries', lang)}</h2><ul class="entry-list">${state.journal.map(entry => `<li>${escapeHtml(entry.note)} <time>${entry.date}</time></li>`).join('')}</ul></section>` : empty(image, 'empty-states/no-journal', t('No journal entries', lang), t('Write a few words about your day when you feel ready.', lang))}</div></div>`;
 }
 
@@ -994,7 +1076,7 @@ function pregnancyScreen(image, state) {
     const checked = completed.has(item.id) ? 'checked' : '';
     return `<li><label class="setting"><input type="checkbox" data-checklist-item="${item.id}" ${checked}${paused ? ' disabled' : ''}><span>${escapeHtml(label)} <small>(W${item.fromWeek}–${item.toWeek})</small></span></label> <a class="care-note" href="${escapeHtml(item.source[1])}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.source[0])}</a></li>`;
   }).join('');
-  return `${link('home', t('Home', lang), { glyph: 'left' })}${heading(t('Pregnancy checklist', lang), preg ? `${t('Week', lang)} ${preg.weeks} + ${preg.days} · Trimester ${preg.trimester} · ${formatDate(preg.dueDate)}` : 'Set your Pregnancy start / LMP in Settings to align weekly items.')}
+  return `${link('home', t('Home', lang), { glyph: 'left' })}${heading(t('Pregnancy checklist', lang), preg ? `${t('Week', lang)} ${preg.weeks} + ${preg.days} · Trimester ${preg.trimester} · ${formatDate(preg.dueDate, dateLabel, lang)}` : 'Set your Pregnancy start / LMP in Settings to align weekly items.')}
     <div class="content-grid"><section class="surface prose">
       <div class="kick-counter" data-kick-counter>
         <h2>${t('Fetal kick counter', lang)}</h2>
@@ -1129,9 +1211,9 @@ function partnerScreen(image, state, query) {
           <ul class="partner-tips">${tips.map(tip => `<li>${escapeHtml(t(tip, lang))}</li>`).join('')}</ul>
         </div>
         <div class="partner-care-meta">
-          ${view.nextEstimate ? `<p><strong>${t('Estimated next period:', lang)}</strong> ${formatDate(view.nextEstimate.from)} – ${formatDate(view.nextEstimate.to)}</p>` : ''}
-          ${view.fertileWindow ? `<p><strong>${t('Estimated fertile window:', lang)}</strong> ${formatDate(view.fertileWindow.from)} – ${formatDate(view.fertileWindow.to)}</p>` : ''}
-          ${view.pregnancy ? `<p><strong>${t('Pregnancy:', lang)}</strong> ${t('Week', lang)} ${view.pregnancy.weeks} + ${view.pregnancy.days} ${t('days', lang)} (${t('Due', lang)} ${formatDate(view.pregnancy.dueDate)})</p>` : ''}
+          ${view.nextEstimate ? `<p><strong>${t('Estimated next period:', lang)}</strong> ${formatDate(view.nextEstimate.from, dateLabel, lang)} – ${formatDate(view.nextEstimate.to, dateLabel, lang)}</p>` : ''}
+          ${view.fertileWindow ? `<p><strong>${t('Estimated fertile window:', lang)}</strong> ${formatDate(view.fertileWindow.from, dateLabel, lang)} – ${formatDate(view.fertileWindow.to, dateLabel, lang)}</p>` : ''}
+          ${view.pregnancy ? `<p><strong>${t('Pregnancy:', lang)}</strong> ${t('Week', lang)} ${view.pregnancy.weeks} + ${view.pregnancy.days} ${t('days', lang)} (${t('Due', lang)} ${formatDate(view.pregnancy.dueDate, dateLabel, lang)})</p>` : ''}
         </div>
         <p class="privacy-trust-strip">${icon('shield')}<span>${t('Journals, raw symptoms, and private notes are never shared.', lang)}</span></p>
         <p class="analysis-note">${escapeHtml(view.disclaimer ?? '')}</p>
@@ -1223,33 +1305,37 @@ function insightTimeline(image, cycle, selectedInterval, lang = 'en') {
   const low = recentDays.length ? Math.min(...recentDays) : 0;
   const high = recentDays.length ? Math.max(...recentDays) : 0;
   const range = low === high ? String(low) : `${low}–${high}`;
-  const duration = cycle.medianPeriodDays == null ? 'Unavailable' : `${formatMetric(cycle.medianPeriodDays)} days`;
+  const duration = cycle.medianPeriodDays == null ? t('Unavailable', lang) : `${formatMetric(cycle.medianPeriodDays, lang)} ${t('days', lang)}`;
   const consistency = cycle.consistency;
   const consistencyBadge = consistency
-    ? `<span class="insight-rhythm-badge" data-status="${escapeHtml(consistency.status)}">${escapeHtml(t(consistency.label, lang))}${consistency.spread != null ? ` · ±${consistency.spread}d` : ''}</span>`
+    ? `<span class="insight-rhythm-badge" data-status="${escapeHtml(consistency.status)}">${escapeHtml(t(consistency.label, lang))}${consistency.spread != null ? ` · ±${consistency.spread}${lang === 'id' ? ' hr' : 'd'}` : ''}</span>`
     : '';
+  const intervalWord = quantity(recent.length, 'recent interval', 'recent intervals', lang);
+  const acrossCopy = lang === 'id'
+    ? `${range} ${t('days', lang)} dalam ${intervalWord}`
+    : `${range} days across ${intervalWord}`;
   return `<section class="insight-card insight-cycle" aria-labelledby="insight-cycle-title">
     <div class="insight-cycle-summary">
       ${image('editorial/insights-crescent', { className:'insight-cycle-art', decorative:true, eager:true })}
       <div class="insight-cycle-median"><h2 id="insight-cycle-title">${t('Cycle history', lang)}</h2>
-        <p class="insight-figure">${cycle.medianDays == null ? '—' : `${formatMetric(cycle.medianDays)} <small>days</small>`}</p>
-        <p>Median interval between period starts</p>
-        ${selected ? `<p class="insight-cycle-range">${range} days across ${quantity(recent.length, 'recent interval')}</p>` : ''}
+        <p class="insight-figure">${cycle.medianDays == null ? '—' : `${formatMetric(cycle.medianDays, lang)} <small>${t('days', lang)}</small>`}</p>
+        <p>${t('Median interval between period starts', lang)}</p>
+        ${selected ? `<p class="insight-cycle-range">${escapeHtml(acrossCopy)}</p>` : ''}
         ${consistencyBadge}
       </div>
-      <div class="insight-cycle-length"><strong>${duration}</strong><p>Median recorded period length</p></div>
+      <div class="insight-cycle-length"><strong>${duration}</strong><p>${t('Median recorded period length', lang)}</p></div>
     </div>
     <div class="insight-cycle-history">
       <div class="section-top"><h3 class="insight-section-title"><span class="insight-heading-icon">${icon('cycle-orbit')}</span>${t('Cycle timeline', lang)}</h3>${recent.length >= 2 ? `<span class="insight-ref-pill">${t('21–35d ref', lang)}</span>` : ''}</div>
-      ${selected ? `${insightRhythmSvg(recent, selected)}<ol class="insight-timeline" aria-label="Recent intervals between period starts">
-        ${recent.map(entry => `<li><button type="button" data-insight="interval" data-value="${entry.to}" aria-pressed="${entry === selected}" aria-label="${formatDate(entry.to, shortDate)}, ${quantity(entry.days, 'day')}">
-          <strong>${entry.days}</strong><span class="insight-point" aria-hidden="true"></span><time datetime="${entry.to}">${formatDate(entry.to, shortDate)}</time>
+      ${selected ? `${insightRhythmSvg(recent, selected)}<ol class="insight-timeline" aria-label="${escapeHtml(t('Cycle timeline', lang))}">
+        ${recent.map(entry => `<li><button type="button" data-insight="interval" data-value="${entry.to}" aria-pressed="${entry === selected}" aria-label="${formatDate(entry.to, shortDate, lang)}, ${quantity(entry.days, 'day', 'days', lang)}">
+          <strong>${entry.days}</strong><span class="insight-point" aria-hidden="true"></span><time datetime="${entry.to}">${formatDate(entry.to, shortDate, lang)}</time>
         </button></li>`).join('')}
       </ol>
-      <div class="insight-interval-detail" data-insight-detail="interval"><span><time datetime="${selected.from}">${formatDate(selected.from, shortDate)}</time> – <time datetime="${selected.to}">${formatDate(selected.to, shortDate)}</time></span><strong>${quantity(selected.days, 'day')}</strong></div>
-      <details data-insight-disclosure="dates"><summary>View all dates</summary><ul class="entry-list">${cycle.intervals.toReversed().map(entry => `<li>${formatDate(entry.from)} – ${formatDate(entry.to)} <strong>${quantity(entry.days, 'day')}</strong></li>`).join('')}</ul>
-        <p class="analysis-note">Missing starts may lengthen an interval. Period lengths use records with confirmed end dates.</p>
-      </details>` : '<p class="insight-muted">Log at least two period starts to see the time between them.</p>'}
+      <div class="insight-interval-detail" data-insight-detail="interval"><span><time datetime="${selected.from}">${formatDate(selected.from, shortDate, lang)}</time> – <time datetime="${selected.to}">${formatDate(selected.to, shortDate, lang)}</time></span><strong>${quantity(selected.days, 'day', 'days', lang)}</strong></div>
+      <details data-insight-disclosure="dates"><summary>${t('View all dates', lang)}</summary><ul class="entry-list">${cycle.intervals.toReversed().map(entry => `<li>${formatDate(entry.from, dateLabel, lang)} – ${formatDate(entry.to, dateLabel, lang)} <strong>${quantity(entry.days, 'day', 'days', lang)}</strong></li>`).join('')}</ul>
+        <p class="analysis-note">${lang === 'id' ? 'Tanggal awal yang terlewat dapat memperpanjang jarak siklus. Durasi haid dihitung dari catatan yang memiliki tanggal selesai.' : 'Missing starts may lengthen an interval. Period lengths use records with confirmed end dates.'}</p>
+      </details>` : `<p class="insight-muted">${lang === 'id' ? 'Catat minimal dua tanggal mulai haid untuk melihat jarak antar siklus.' : 'Log at least two period starts to see the time between them.'}</p>`}
     </div>
   </section>`;
 }
@@ -1278,10 +1364,10 @@ function wellnessDays({ from, through }, state) {
 function insightDayDetail(day, { showTime = false, showCare = false, lang = 'en' } = {}) {
   const mood = day.mood;
   const sleep = day.sleep;
-  const scores = mood ? [mood.energy != null ? `Energy ${mood.energy}/5` : '', mood.stress != null ? `Stress ${mood.stress}/5` : ''].filter(Boolean) : [];
-  const moodText = mood?.mood ? escapeHtml(mood.mood) : '';
-  const symptoms = day.symptoms.map(entry => `${escapeHtml(entry.name)} · ${escapeHtml(entry.severity)}${showTime && entry.time ? ` · ${escapeHtml(entry.time)}` : ''}`);
-  const sleepText = sleep ? `${Math.floor(sleep.minutes / 60)} h ${sleep.minutes % 60} min · ${escapeHtml(sleep.quality)}` : '';
+  const scores = mood ? [mood.energy != null ? `${t('Energy', lang)} ${mood.energy}/5` : '', mood.stress != null ? `${t('Stress', lang)} ${mood.stress}/5` : ''].filter(Boolean) : [];
+  const moodText = mood?.mood ? escapeHtml(t(mood.mood, lang)) : '';
+  const symptoms = day.symptoms.map(entry => `${escapeHtml(t(entry.name, lang))} · ${escapeHtml(t(entry.severity, lang))}${showTime && entry.time ? ` · ${escapeHtml(entry.time)}` : ''}`);
+  const sleepText = sleep ? `${Math.floor(sleep.minutes / 60)} ${t('h', lang)} ${sleep.minutes % 60} ${t('min', lang)} · ${escapeHtml(t(sleep.quality, lang))}` : '';
   const topic = showCare ? preferredCareTopic(day) : '';
   const actions = showCare ? link(topic ? 'companion?prompt=insights-' + topic : 'companion?prompt=phase', t('Ask Lumi', lang), { glyph:'spark' }) : '';
   const metrics = [
@@ -1290,30 +1376,39 @@ function insightDayDetail(day, { showTime = false, showCare = false, lang = 'en'
     ['sleep', sleepText],
   ];
   return `<div class="insight-day-detail" data-insight-detail="day">
-    <h3><time datetime="${day.date}">${formatDate(day.date)}</time></h3>
-    ${mood || day.symptoms.length || sleep ? `<dl>${metrics.map(([key,value]) => `<div data-insight-metric="${key}"><dt><span class="insight-metric-icon">${icon(insightFilters[key].icon)}</span>${insightFilters[key].label}</dt><dd>${value || 'No entry'}</dd></div>`).join('')}</dl>` : '<p class="insight-muted">No records for this day.</p>'}
+    <h3><time datetime="${day.date}">${formatDate(day.date, dateLabel, lang)}</time></h3>
+    ${mood || day.symptoms.length || sleep ? `<dl>${metrics.map(([key,value]) => `<div data-insight-metric="${key}"><dt><span class="insight-metric-icon">${icon(insightFilters[key].icon)}</span>${t(insightFilters[key].label, lang)}</dt><dd>${value || t('No entry', lang)}</dd></div>`).join('')}</dl>` : `<p class="insight-muted">${t('No records for this day.', lang)}</p>`}
     ${actions || ''}
   </div>`;
 }
 
-function insightWellnessTotals(wellness) {
+function insightWellnessTotals(wellness, lang = 'en') {
   const { moodDays, symptomCount, symptomDays, sleepMinutes, energy, stress } = wellness;
-  const score = value => value?.average == null ? 'Unavailable' : `${formatMetric(value.average)}/5`;
-  const groups = (items, label) => items?.length ? `<ul class="entry-list">${items.map(entry => `<li>${escapeHtml(entry.name)} <strong>${label(entry)}</strong></li>`).join('')}</ul>` : '';
-  return `<details data-insight-disclosure="totals"><summary>View 30-day totals</summary>
+  const score = value => value?.average == null ? t('Unavailable', lang) : `${formatMetric(value.average, lang)}/5`;
+  const groups = (items, label, translateName = false) => items?.length ? `<ul class="entry-list">${items.map(entry => `<li>${escapeHtml(translateName ? t(entry.name, lang) : entry.name)} <strong>${label(entry)}</strong></li>`).join('')}</ul>` : '';
+  const symLine = lang === 'id'
+    ? `${symptomCount} ${t('entries', lang)} dalam ${quantity(symptomDays ?? 0, 'day', 'days', lang)}`
+    : `${quantity(symptomCount, 'entry', 'entries')} across ${quantity(symptomDays ?? 0, 'day')}`;
+  const sleepLine = sleepMinutes.count
+    ? (lang === 'id'
+      ? `${formatMetric(sleepMinutes.average / 60, lang)} jam (${quantity(sleepMinutes.count, 'night', 'nights', lang)})`
+      : `${formatMetric(sleepMinutes.average / 60)} h across ${quantity(sleepMinutes.count, 'night')}`)
+    : t('Unavailable', lang);
+  return `<details data-insight-disclosure="totals"><summary>${t('View 30-day totals', lang)}</summary>
     <dl class="summary-list">
-      <div><dt>Mood check-ins</dt><dd>${quantity(moodDays,'day')}</dd></div>
-      <div><dt>Average energy</dt><dd>${score(energy)}</dd></div>
-      <div><dt>Average stress</dt><dd>${score(stress)}</dd></div>
-      <div><dt>Symptoms logged</dt><dd>${quantity(symptomCount,'entry','entries')} across ${quantity(symptomDays ?? 0,'day')}</dd></div>
-      <div><dt>Average sleep</dt><dd>${sleepMinutes.count ? `${formatMetric(sleepMinutes.average / 60)} h across ${quantity(sleepMinutes.count,'night')}` : 'Unavailable'}</dd></div>
+      <div><dt>${t('Mood check-ins', lang)}</dt><dd>${quantity(moodDays, 'day', 'days', lang)}</dd></div>
+      <div><dt>${t('Average energy', lang)}</dt><dd>${score(energy)}</dd></div>
+      <div><dt>${t('Average stress', lang)}</dt><dd>${score(stress)}</dd></div>
+      <div><dt>${t('Symptoms logged', lang)}</dt><dd>${symLine}</dd></div>
+      <div><dt>${t('Average sleep', lang)}</dt><dd>${sleepLine}</dd></div>
     </dl>
-    ${groups(wellness.moodCounts, entry => quantity(entry.days,'day'))}
-    ${groups(wellness.symptomCounts, entry => quantity(entry.count,'entry','entries'))}
+    ${groups(wellness.moodCounts, entry => quantity(entry.days, 'day', 'days', lang), true)}
+    ${groups(wellness.symptomCounts, entry => quantity(entry.count, 'entry', 'entries', lang), true)}
   </details>`;
 }
 
 function insightWellness(image, state) {
+  const lang = languageOf(state);
   const { wellness } = state.analysis;
   const days = wellnessDays(wellness, state);
   const first = days.values().next().value;
@@ -1321,6 +1416,7 @@ function insightWellness(image, state) {
   const filter = Object.hasOwn(insightFilters,state.insights?.filter) ? state.insights.filter : 'mood';
   const count = filter === 'mood' ? wellness.moodDays : filter === 'symptoms' ? wellness.symptomDays : wellness.sleepMinutes.count;
   const hasRecord = day => filter === 'symptoms' ? day.symptoms.length > 0 : Boolean(day[filter]);
+  const weekdays = lang === 'id' ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const dayButton = day => {
     const active = day === selected;
     const recorded = hasRecord(day);
@@ -1328,29 +1424,97 @@ function insightWellness(image, state) {
     const marker = filter === 'mood' && moods.includes(mood)
       ? image('mood/' + mood.toLowerCase(), { decorative:true })
       : icon(insightFilters[filter].icon);
-    const label = recorded ? filter === 'mood' && mood ? mood : `${insightFilters[filter].label} recorded` : 'No entry';
-    return `<button type="button" data-insight="day" data-value="${day.date}" aria-pressed="${active}" ${active ? '' : 'tabindex="-1"'} class="insight-day${recorded ? ' has-record' : ''}" aria-label="${formatDate(day.date)}, ${escapeHtml(label)}"><time datetime="${day.date}">${Number(day.date.slice(-2))}</time><span class="insight-day-mark" aria-hidden="true">${recorded ? marker : ''}</span></button>`;
+    const label = recorded ? (filter === 'mood' && mood ? t(mood, lang) : `${t(insightFilters[filter].label, lang)}`) : t('No entry', lang);
+    return `<button type="button" data-insight="day" data-value="${day.date}" aria-pressed="${active}" ${active ? '' : 'tabindex="-1"'} class="insight-day${recorded ? ' has-record' : ''}" aria-label="${formatDate(day.date, dateLabel, lang)}, ${escapeHtml(label)}"><time datetime="${day.date}">${Number(day.date.slice(-2))}</time><span class="insight-day-mark" aria-hidden="true">${recorded ? marker : ''}</span></button>`;
   };
+  const coverageSuffix = filter === 'mood' ? t('mood check-ins', lang) : filter === 'symptoms' ? t('symptoms logged', lang) : t('sleep logged', lang);
+  const coverageLine = lang === 'id'
+    ? `${quantity(count ?? 0, 'day', 'days', lang)} · ${coverageSuffix}`
+    : `${quantity(count ?? 0, 'day')} with ${coverageSuffix}`;
   return `<section class="insight-card insight-wellness" aria-labelledby="insight-wellness-title" data-filter="${filter}">
-    <h2 id="insight-wellness-title">Wellness over 30 days</h2>
-    <p class="insight-muted">${formatDate(wellness.from,shortDate)} – ${formatDate(wellness.through)}</p>
-    <div class="insight-filters" role="group" aria-label="Wellness filters">
-      ${Object.entries(insightFilters).map(([key,{label,icon:glyph}]) => `<button type="button" data-insight="filter" data-value="${key}" aria-pressed="${filter === key}">${icon(glyph)}${label}</button>`).join('')}
+    <h2 id="insight-wellness-title">${t('Wellness over 30 days', lang)}</h2>
+    <p class="insight-muted">${formatDate(wellness.from, shortDate, lang)} – ${formatDate(wellness.through, dateLabel, lang)}</p>
+    <div class="insight-filters" role="group" aria-label="${escapeHtml(t('Wellness over 30 days', lang))}">
+      ${Object.entries(insightFilters).map(([key,{label,icon:glyph}]) => `<button type="button" data-insight="filter" data-value="${key}" aria-pressed="${filter === key}">${icon(glyph)}${t(label, lang)}</button>`).join('')}
     </div>
-    <div class="insight-days" role="group" aria-label="Daily records. Use arrow keys to choose a date.">
-      ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(label => `<span class="insight-weekday" aria-hidden="true">${label}</span>`).join('')}
+    <div class="insight-days-scroll"><div class="insight-days" role="group" aria-label="${escapeHtml(t('Wellness over 30 days', lang))}">
+      ${weekdays.map(label => `<span class="insight-weekday" aria-hidden="true">${label}</span>`).join('')}
       ${'<span aria-hidden="true"></span>'.repeat((first.weekday + 6) % 7)}
       ${[...days.values()].map(dayButton).join('')}
-    </div>
-    <p class="insight-coverage">${quantity(count ?? 0,'day')} with ${filter === 'mood' ? 'mood check-ins' : filter === 'symptoms' ? 'symptoms logged' : 'sleep logged'}</p>
-    ${insightDayDetail(selected, { showCare:state.account?.consent !== false, lang:languageOf(state) })}
-    ${insightWellnessTotals(wellness)}
+    </div></div>
+    <p class="insight-coverage">${coverageLine}</p>
+    ${insightDayDetail(selected, { showCare:state.account?.consent !== false, lang })}
+    ${insightWellnessTotals(wellness, lang)}
   </section>`;
+}
+
+function localizeStory(story, lang) {
+  if (lang !== 'id' || !story) return story;
+  if (story.id === 'cycle-rhythm') {
+    const labelMatch = /^([^(]+?)\s*\((\d+)d median\)/.exec(story.headline);
+    const label = labelMatch ? t(labelMatch[1].trim(), 'id') : t('Steady rhythm', 'id');
+    const median = labelMatch ? labelMatch[2] : '';
+    const metric = story.metric?.replace(/d$/, ' hr') ?? '';
+    const intMatch = /Across (\d+) recent intervals \(([^)]+)\)/.exec(story.detail ?? '');
+    const count = intMatch?.[1] ?? '';
+    const inRange = (intMatch?.[2] ?? '').includes('all within');
+    const detail = count
+      ? `Dalam ${count} interval terakhir (${inRange ? 'semuanya dalam rentang referensi 21–35 hari' : 'bervariasi di sekitar rentang referensi 21–35 hari'}).`
+      : story.detail;
+    return {
+      ...story,
+      headline: median ? `${label} (median ${median} hari)` : label,
+      metric,
+      detail,
+    };
+  }
+  if (story.id === 'energy-peak') {
+    const phMatch = /Energy peaks in (\w+)/.exec(story.headline);
+    const peakPhase = phMatch ? t(phMatch[1], 'id') : '';
+    const detMatch = /reaches ([\d.]+)\/5 in your (\w+) days vs ([\d.]+)\/5 in (\w+) days/.exec(story.detail ?? '');
+    const detail = detMatch
+      ? `Rata-rata energi mencapai ${detMatch[1]}/5 pada fase ${t(detMatch[2].charAt(0).toUpperCase() + detMatch[2].slice(1), 'id').toLowerCase()} vs ${detMatch[3]}/5 pada fase ${t(detMatch[4].charAt(0).toUpperCase() + detMatch[4].slice(1), 'id').toLowerCase()}.`
+      : story.detail;
+    return {
+      ...story,
+      headline: peakPhase ? `Energi memuncak di ${peakPhase}` : story.headline,
+      detail,
+    };
+  }
+  if (story.id === 'symptom-cluster') {
+    const hMatch = /^(.+?) clusters in (\w+)$/.exec(story.headline);
+    const symName = hMatch ? t(hMatch[1], 'id') : '';
+    const phaseName = hMatch ? t(hMatch[2], 'id') : '';
+    const mMatch = /^(\d+) of (\d+)$/.exec(story.metric ?? '');
+    return {
+      ...story,
+      headline: hMatch ? `${symName} lebih sering di ${phaseName}` : story.headline,
+      metric: mMatch ? `${mMatch[1]} dari ${mMatch[2]}` : story.metric,
+      detail: mMatch && symName && phaseName
+        ? `${mMatch[1]} dari ${mMatch[2]} catatan ${symName.toLowerCase()} muncul pada fase ${phaseName.toLowerCase()}.`
+        : story.detail,
+    };
+  }
+  if (story.id === 'sleep-stress') {
+    const isCalmer = story.headline?.includes('calmer');
+    const metric = story.metric?.replace(' min', ' mnt') ?? '';
+    const sMatch = /averages ([\d.]+) h .*? vs ([\d.]+) h/.exec(story.detail ?? '');
+    return {
+      ...story,
+      headline: isCalmer ? 'Tidur lebih panjang saat stres rendah' : 'Tidur lebih lama saat stres tinggi',
+      metric,
+      detail: sMatch
+        ? `Rata-rata tidur ${sMatch[1]} jam pada hari stres rendah (1–2/5) vs ${sMatch[2]} jam pada hari stres tinggi (4–5/5).`
+        : story.detail,
+    };
+  }
+  return story;
 }
 
 function renderBodyStories(image, stories = [], lang = 'en') {
   if (!stories.length) return '';
-  const cards = stories.map(story => {
+  const cards = stories.map(raw => {
+    const story = localizeStory(raw, lang);
     const asset = phaseMeta[story.phase]?.asset ?? 'onboarding/self-care';
     return `<article class="surface insight-story-card" data-story-kind="${escapeHtml(story.kind)}">
       <div class="story-head">
@@ -1359,15 +1523,14 @@ function renderBodyStories(image, stories = [], lang = 'en') {
       </div>
       <h3>${escapeHtml(story.headline)}</h3>
       <p>${escapeHtml(story.detail)}</p>
-      ${link(`companion?prompt=${story.prompt}`, t('Ask Lumi', lang), { glyph: 'spark' })}
     </article>`;
   }).join('');
   return `<section class="insight-stories-section" aria-labelledby="insight-stories-title">
     <div class="section-top">
       <h2 id="insight-stories-title">${t('Your body stories', lang)}</h2>
-      <span class="privacy-pill">${icon('shield')}<span>${t('Encrypted locally', lang)}</span></span>
     </div>
     <div class="insight-stories">${cards}</div>
+    <div class="insight-stories-cta">${link('companion?prompt=insights-mood', t('Ask Lumi about my patterns', lang), { style: 'secondary', glyph: 'spark' })}</div>
   </section>`;
 }
 
@@ -1378,7 +1541,7 @@ function renderSymptomDetective(image, detective = [], selectedId = '', lang = '
   const pills = detective.map(item => {
     const isMood = item.kind === 'mood' && moods.includes(item.name);
     const glyph = isMood ? image('mood/' + item.name.toLowerCase(), { className: 'detective-mood-icon', decorative: true }) : icon('symptom-drop');
-    const label = item.kind === 'mood' ? t(item.name, lang) : item.name;
+    const label = t(item.name, lang);
     return `<button type="button" class="detective-pill" data-insight="detective" data-value="${escapeHtml(item.id)}" aria-pressed="${item === active}">${glyph}<span>${escapeHtml(label)}</span><span class="detective-count">${item.total}</span></button>`;
   }).join('');
   const bars = phaseOrder.map(phase => {
@@ -1390,10 +1553,10 @@ function renderSymptomDetective(image, detective = [], selectedId = '', lang = '
       <span class="detective-bar-val">${count}</span>
     </div>`;
   }).join('');
-  const activeTitle = active.kind === 'mood' ? t(active.name, lang) : active.name;
+  const activeTitle = t(active.name, lang);
   return `<section class="insight-card detective-card" aria-labelledby="detective-title">
     <div class="section-top">
-      <div><h2 id="detective-title">${t('Symptom & mood detective', lang)}</h2><p class="insight-muted">Select any mood or symptom to see where it concentrates across your phases.</p></div>
+      <div><h2 id="detective-title">${t('Symptom & mood detective', lang)}</h2><p class="insight-muted">${t('Select any mood or symptom to see where it concentrates across your phases.', lang)}</p></div>
     </div>
     <div class="detective-pills" role="group" aria-label="${t('Symptom & mood detective', lang)}">${pills}</div>
     <div class="detective-detail" data-insight-detail="detective">
@@ -1421,17 +1584,17 @@ function renderPhaseMap(image, corr, lang = 'en') {
     const meters = [
       avg?.energy != null ? `<div class="phase-meter"><span class="phase-meter-label">${icon('spark')}<span>${t('Energy', lang)}</span></span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-energy" style="width:${Math.round((avg.energy / 5) * 100)}%"></span></div><strong>${avg.energy}/5</strong></div>` : '',
       avg?.stress != null ? `<div class="phase-meter"><span class="phase-meter-label">${icon('alert')}<span>${t('Stress', lang)}</span></span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-stress" style="width:${Math.round((avg.stress / 5) * 100)}%"></span></div><strong>${avg.stress}/5</strong></div>` : '',
-      avg?.sleepHours != null ? `<div class="phase-meter"><span class="phase-meter-label">${icon('moon')}<span>${t('Sleep', lang)}</span></span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-sleep" style="width:${Math.min(100, Math.round((avg.sleepHours / 9) * 100))}%"></span></div><strong>${avg.sleepHours} h</strong></div>` : '',
+      avg?.sleepHours != null ? `<div class="phase-meter"><span class="phase-meter-label">${icon('moon')}<span>${t('Sleep', lang)}</span></span><div class="phase-meter-track" aria-hidden="true"><span class="phase-meter-fill is-sleep" style="width:${Math.min(100, Math.round((avg.sleepHours / 9) * 100))}%"></span></div><strong>${formatMetric(avg.sleepHours, lang)} ${t('h', lang)}</strong></div>` : '',
     ].filter(Boolean).join('');
     const chips = syms.length
-      ? `<div class="phase-sym-chips">${syms.map(s => `<span class="inspector-chip">${escapeHtml(s.name)} (${s.count})</span>`).join('')}</div>`
+      ? `<div class="phase-sym-chips">${syms.map(s => `<span class="inspector-chip">${escapeHtml(t(s.name, lang))} (${s.count})</span>`).join('')}</div>`
       : '';
     return `<article class="phase-corr-card" data-phase="${p}">
       <div class="phase-corr-head">
         <span class="phase-corr-art">${image(meta.asset, { decorative: true })}</span>
         <div>
           <h3>${t(meta.label, lang)}</h3>
-          ${avg?.days ? `<span class="phase-corr-days">${quantity(avg.days, t('day', lang), t('days', lang))}</span>` : ''}
+          ${avg?.days ? `<span class="phase-corr-days">${quantity(avg.days, 'day', 'days', lang)}</span>` : ''}
         </div>
         ${moodChip}
       </div>
@@ -1446,32 +1609,201 @@ function renderPhaseMap(image, corr, lang = 'en') {
   </section>`;
 }
 
+function renderInsightsTabs(activeTab, lang) {
+  const tabs = [
+    ['overview', t('Overview', lang)],
+    ['trends', t('Trends', lang)],
+    ['patterns', t('Patterns', lang)],
+    ['report', t('Report', lang)],
+  ];
+  return `<div class="insights-tabs" role="tablist" aria-label="${escapeHtml(t('Insights section', lang))}">
+    ${tabs.map(([id, label]) => `<button type="button" class="insights-tab" role="tab" aria-selected="${activeTab === id}" data-action="insights-tab" data-insights-tab="${id}">${escapeHtml(label)}</button>`).join('')}
+  </div>`;
+}
+
+function renderConsistencyHero(cycle, lang) {
+  const consistency = cycle?.consistency;
+  const intervalsCount = cycle?.intervals?.length ?? 0;
+  const median = cycle?.medianDays != null ? formatMetric(cycle.medianDays) : null;
+  const isSteady = consistency?.label === 'Steady';
+  const headline = intervalsCount >= 2
+    ? (lang === 'id'
+      ? (isSteady ? 'Ritme Anda stabil' : 'Ritme Anda bervariasi')
+      : (isSteady ? 'Your rhythm is steady' : 'Your rhythm varies across cycles'))
+    : t('Not enough data yet', lang);
+  const subcopy = intervalsCount >= 2 && median
+    ? (lang === 'id'
+      ? `Dalam ${intervalsCount} interval tercatat, panjang siklus cenderung berada di sekitar median ${median} hari.`
+      : `Across ${intervalsCount} observed intervals, cycle length centers around a ${median}-day median.`)
+    : (lang === 'id'
+      ? 'Catat minimal 3 awal haid untuk melihat ringkasan konsistensi siklus Anda.'
+      : 'Log at least 3 period starts to summarize cycle consistency.');
+  return `<section class="surface insight-hero-banner" aria-labelledby="insight-hero-title">
+    <div class="insight-hero-orbit" aria-hidden="true"><span class="insight-hero-moon"></span><span class="insight-hero-sprout"></span></div>
+    <div class="insight-hero-copy">
+      <span class="insight-hero-eyebrow">${t('Monthly rhythm', lang)}</span>
+      <h2 id="insight-hero-title">${escapeHtml(headline)}</h2>
+      <p>${escapeHtml(subcopy)}</p>
+    </div>
+  </section>`;
+}
+
+function renderAnalyticsKpiBento(state, lang) {
+  const { analysis } = state;
+  const cycle = analysis?.cycle ?? {};
+  const wellness = analysis?.wellness ?? {};
+  const median = cycle.medianDays != null ? formatMetric(cycle.medianDays) : '—';
+  const intervalsCount = cycle.intervals?.length ?? 0;
+  const statusBadge = cycle.consistency?.label ? t(cycle.consistency.label, lang) : '';
+  const cycleSub = intervalsCount ? `${intervalsCount} ${t('intervals', lang)}` : t('Not enough data yet', lang);
+
+  const energyEntries = (state.moods ?? []).filter(m => typeof m.energy === 'number' && m.date >= (wellness.from ?? ''));
+  const energyAvg = wellness.energy?.average != null ? formatMetric(wellness.energy.average) : null;
+  const counts = [1, 2, 3, 4, 5].map(lvl => energyEntries.filter(m => m.energy === lvl).length);
+  const maxBar = Math.max(1, ...counts);
+  const bars = counts.map((c, idx) => {
+    const pct = energyEntries.length ? Math.max(14, Math.round((c / maxBar) * 100)) : 22;
+    return `<span class="kpi-energy-bar${energyEntries.length && c > 0 ? ' is-filled' : ''}" style="--bar-h:${pct}%" title="${idx + 1}/5: ${c}"></span>`;
+  }).join('');
+
+  return `<section class="insight-kpi-grid" aria-label="Key wellness metrics">
+    <article class="surface insight-kpi-card">
+      <div class="kpi-head"><span class="kpi-label">${t('Average cycle', lang)}</span>${statusBadge ? `<span class="kpi-badge">${icon('check')}<span>${escapeHtml(statusBadge)}</span></span>` : ''}</div>
+      <div class="kpi-main"><strong>${escapeHtml(median)}</strong><span>${cycle.medianDays != null ? t('days', lang) : ''}</span></div>
+      <p class="kpi-foot">${escapeHtml(cycleSub)}</p>
+    </article>
+    <article class="surface insight-kpi-card">
+      <div class="kpi-head"><span class="kpi-label">${t('Energy score', lang)}</span></div>
+      <div class="kpi-body-split">
+        <div class="kpi-main">${energyAvg ? `<strong>${escapeHtml(energyAvg)}</strong><span>/ 5</span>` : `<strong class="kpi-empty-val">${escapeHtml(t('Not logged', lang))}</strong>`}</div>
+        <div class="kpi-energy-bars" aria-hidden="true">${bars}</div>
+      </div>
+      <p class="kpi-foot">${energyEntries.length ? `${energyEntries.length} ${t('entries', lang)} · ${t('Last 30 days', lang)}` : t('Tap mood check-in to record energy', lang)}</p>
+    </article>
+  </section>`;
+}
+
+function renderWellnessTrendChart(state, lang) {
+  const fromDate = state.analysis?.wellness?.from ?? '';
+  const points = (state.moods ?? [])
+    .filter(m => m.date >= fromDate && (m.energy != null || m.stress != null))
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-14);
+
+  if (points.length < 2) {
+    return `<section class="surface prose insight-trend-card" aria-labelledby="trend-chart-title">
+      <div class="section-top"><h2 id="trend-chart-title">${t('Energy & stress trend', lang)}</h2><span class="care-kind-pill">${t('Last 30 days', lang)}</span></div>
+      <p class="insight-muted">${t('Need at least 2 check-ins with energy or stress logs to plot a trend.', lang)}</p>
+    </section>`;
+  }
+
+  const w = 360;
+  const h = 148;
+  const padX = 24;
+  const padY = 18;
+  const plotW = w - padX * 2;
+  const plotH = h - padY * 2;
+  const xAt = idx => (points.length === 1 ? padX + plotW / 2 : padX + (idx / (points.length - 1)) * plotW);
+  const yAt = val => padY + (1 - (val - 1) / 4) * plotH;
+
+  const energyPts = points.map((p, i) => (p.energy != null ? `${xAt(i).toFixed(1)},${yAt(p.energy).toFixed(1)}` : null)).filter(Boolean);
+  const stressPts = points.map((p, i) => (p.stress != null ? `${xAt(i).toFixed(1)},${yAt(p.stress).toFixed(1)}` : null)).filter(Boolean);
+  const lastPoint = points.at(-1);
+  const activeIdx = points.length - 1;
+  const defaultTip = `${formatDate(lastPoint.date, shortDate, lang)} · ${escapeHtml(t(lastPoint.mood, lang))}${lastPoint.energy != null ? ` · ${t('Energy', lang)} ${lastPoint.energy}/5` : ''}${lastPoint.stress != null ? ` · ${t('Stress', lang)} ${lastPoint.stress}/5` : ''}`;
+
+  const hotspotButtons = points.map((p, i) => {
+    const yVal = p.energy ?? p.stress ?? 3;
+    const leftPct = ((xAt(i) / w) * 100).toFixed(2);
+    const topPct = ((yAt(yVal) / h) * 100).toFixed(2);
+    const label = `${formatDate(p.date, shortDate, lang)}, ${t(p.mood, lang)}, ${p.energy != null ? `${t('Energy', lang)} ${p.energy}/5` : ''} ${p.stress != null ? `${t('Stress', lang)} ${p.stress}/5` : ''}`.trim();
+    return `<button type="button" class="trend-hotspot" style="left:${leftPct}%;top:${topPct}%" data-trend-point="${i}" data-date="${escapeHtml(formatDate(p.date, shortDate, lang))}" data-mood="${escapeHtml(t(p.mood, lang))}" data-energy="${p.energy ?? ''}" data-stress="${p.stress ?? ''}" aria-pressed="${i === activeIdx}" aria-label="${escapeHtml(label)}"></button>`;
+  }).join('');
+
+  return `<section class="surface insight-trend-card" aria-labelledby="trend-chart-title">
+    <div class="section-top">
+      <h2 id="trend-chart-title">${t('Energy & stress trend', lang)}</h2>
+      <div class="trend-legend"><span><i class="trend-dot is-energy" aria-hidden="true"></i>${t('Energy', lang)}</span><span><i class="trend-dot is-stress" aria-hidden="true"></i>${t('Stress', lang)}</span></div>
+    </div>
+    <div class="trend-tooltip" data-trend-tooltip aria-live="polite">${defaultTip}</div>
+    <div class="trend-svg-stage">
+      <svg viewBox="0 0 ${w} ${h}" class="trend-svg" aria-hidden="true">
+        ${[1, 3, 5].map(lvl => `<line class="trend-gridline" x1="${padX}" y1="${yAt(lvl).toFixed(1)}" x2="${w - padX}" y2="${yAt(lvl).toFixed(1)}" /><text class="trend-axis-label" x="6" y="${(yAt(lvl) + 3).toFixed(1)}">${lvl}</text>`).join('')}
+        ${energyPts.length >= 2 ? `<polyline class="trend-line is-energy" points="${energyPts.join(' ')}" />` : ''}
+        ${stressPts.length >= 2 ? `<polyline class="trend-line is-stress" points="${stressPts.join(' ')}" />` : ''}
+        ${points.map((p, i) => `${p.energy != null ? `<circle class="trend-dot-svg is-energy" cx="${xAt(i).toFixed(1)}" cy="${yAt(p.energy).toFixed(1)}" r="4" />` : ''}${p.stress != null ? `<circle class="trend-dot-svg is-stress" cx="${xAt(i).toFixed(1)}" cy="${yAt(p.stress).toFixed(1)}" r="4" />` : ''}`).join('')}
+      </svg>
+      <div class="trend-hotspots" aria-label="${escapeHtml(t('Select a point to inspect logged energy and stress.', lang))}">${hotspotButtons}</div>
+    </div>
+    <p class="analysis-note">${t('Data basis', lang)}: ${points.length} ${t('entries', lang)} · ${t('Last 30 days', lang)}. ${t('Insights reflect only your saved entries and are informational, not a medical diagnosis.', lang)}</p>
+  </section>`;
+}
+
+function renderMoodSleepBento(state, lang) {
+  const counts = state.analysis?.wellness?.moodCounts ?? [];
+  const totalMood = counts.reduce((sum, item) => sum + item.days, 0);
+  const moodSegs = totalMood
+    ? `<div class="mood-dist-bar" aria-hidden="true">${counts.map(c => `<span class="mood-dist-seg" data-mood-tone="${moodAssetSlug(c.name) || 'calm'}" style="width:${Math.max(8, Math.round((c.days / totalMood) * 100))}%"></span>`).join('')}</div>
+       <ul class="mood-dist-list">${counts.map(c => `<li><span>${escapeHtml(t(c.name, lang))}</span><strong>${c.days}${lang === 'id' ? ' hr' : 'd'}</strong></li>`).join('')}</ul>`
+    : `<p class="insight-muted">${t('No mood logs recorded yet.', lang)}</p>`;
+
+  const sleep = state.analysis?.wellness?.sleepMinutes;
+  const avgHrs = sleep?.count ? `${formatMetric(sleep.average / 60, lang)} ${lang === 'id' ? 'jam' : 'h'}` : t('Not logged', lang);
+  const sleepMeta = sleep?.count
+    ? `${quantity(sleep.count, 'night', 'nights', lang)} · ${t('Last 30 days', lang)}`
+    : t('Log sleep', lang);
+
+  return `<section class="insight-kpi-grid insight-mood-sleep-bento">
+    <article class="surface insight-kpi-card">
+      <div class="kpi-head"><span class="kpi-label">${t('Mood distribution', lang)}</span><span class="kpi-sub-count">${totalMood ? `${totalMood}${lang === 'id' ? ' hr' : 'd'}` : ''}</span></div>
+      ${moodSegs}
+    </article>
+    <article class="surface insight-kpi-card">
+      <div class="kpi-head"><span class="kpi-label">${t('Sleep pattern', lang)}</span></div>
+      <div class="kpi-main"><strong>${escapeHtml(avgHrs)}</strong><span>${sleep?.count ? t('Average duration', lang) : ''}</span></div>
+      <p class="kpi-foot">${escapeHtml(sleepMeta)}</p>
+    </article>
+  </section>`;
+}
+
 export function renderInsightsContent(image, state) {
   const lang = languageOf(state);
   const { analysis } = state;
+  const tab = ['overview', 'trends', 'patterns', 'report'].includes(state.insightsTab) ? state.insightsTab : 'overview';
   const topSymptom = analysis.wellness?.symptomCounts?.[0];
   const prepSummary = [
-    analysis.cycle?.medianDays != null ? `${formatMetric(analysis.cycle.medianDays)}d median` : '',
+    analysis.cycle?.medianDays != null ? `${formatMetric(analysis.cycle.medianDays, lang)} ${lang === 'id' ? 'hari median' : 'd median'}` : '',
     analysis.cycle?.consistency?.label ? t(analysis.cycle.consistency.label, lang) : '',
-    topSymptom ? `${topSymptom.name} (${topSymptom.count})` : '',
+    topSymptom ? `${t(topSymptom.name, lang)} (${topSymptom.count})` : '',
   ].filter(Boolean).join(' · ');
-  return `<div class="insight-layout">${insightTimeline(image, analysis.cycle, state.insights?.interval, lang)}${insightWellness(image, state)}</div>
-    ${renderSymptomDetective(image, analysis.correlations?.detective, state.insights?.detective, lang)}
-    <div class="insight-report">
-      <section class="surface insight-doctor-card" aria-labelledby="doctor-prep-title">
-        <div class="doctor-prep-body">
-          <div>
-            <h2 id="doctor-prep-title">${t('Doctor visit prep', lang)}</h2>
-            <p class="insight-muted">${prepSummary ? escapeHtml(prepSummary) : t('Summary ready for your clinician', lang)}</p>
-          </div>
-          <div class="actions">
-            ${link('report', t('Open health report', lang), { style: 'secondary', glyph: 'note' })}
-            ${link('companion?prompt=visit', t('Prepare doctor questions', lang), { glyph: 'spark' })}
-          </div>
+
+  const doctorCard = `<div class="insight-report">
+    <section class="surface insight-doctor-card" aria-labelledby="doctor-prep-title">
+      <div class="doctor-prep-body">
+        <div>
+          <h2 id="doctor-prep-title">${t('Doctor visit prep', lang)}</h2>
+          <p class="insight-muted">${prepSummary ? escapeHtml(prepSummary) : t('Summary ready for your clinician', lang)}</p>
         </div>
-        <p class="privacy-trust-strip">${icon('shield')}<span>${t('Encrypted locally on this device · No paywall · No ad tracking', lang)}</span></p>
-      </section>
-    </div>`;
+        <div class="actions">
+          ${link('report', t('Open health report', lang), { style: 'secondary', glyph: 'note' })}
+          ${link('companion?prompt=visit', t('Prepare doctor questions', lang), { glyph: 'spark' })}
+        </div>
+      </div>
+      <p class="privacy-trust-strip">${icon('shield')}<span>${t('Encrypted locally on this device · No paywall · No ad tracking', lang)}</span></p>
+    </section>
+  </div>`;
+
+  if (tab === 'trends') {
+    return `${insightTimeline(image, analysis.cycle, state.insights?.interval, lang)}${renderWellnessTrendChart(state, lang)}${insightWellness(image, state)}`;
+  }
+  if (tab === 'patterns') {
+    return `${renderSymptomDetective(image, analysis.correlations?.detective, state.insights?.detective, lang)}${renderPhaseMap(image, analysis.correlations, lang)}`;
+  }
+  if (tab === 'report') {
+    return doctorCard;
+  }
+  return `${renderAnalyticsKpiBento(state, lang)}${renderBodyStories(image, analysis.stories, lang)}${renderMoodSleepBento(state, lang)}${doctorCard}`;
 }
 
 function insights(image, state) {
@@ -1483,33 +1815,37 @@ function insights(image, state) {
   if (state.account?.consent === false || !analysis || !(analysis.cycle.loggedPeriods || analysis.wellness.moodDays || analysis.wellness.symptomCount || analysis.wellness.sleepMinutes.count || analysis.fertility?.count || hasHabits)) {
     return title + empty(image,'empty-states/no-insights','No personal insights yet','Log a period or a wellness check-in to see your real history here.',link('cycle','Open cycle tracker',{ style:'secondary', glyph:'right' }));
   }
+  const activeTab = ['overview', 'trends', 'patterns', 'report'].includes(state.insightsTab) ? state.insightsTab : 'overview';
   const fert = analysis.fertility;
-  const fertilityCard = fert?.count ? `<section class="surface prose"><h2>Body signals (last 30 days)</h2><p>${quantity(fert.count, 'logged day')} with body signal entries.</p><dl class="summary-list"><div><dt>Average BBT</dt><dd>${fert.averageBbt != null ? `${fert.averageBbt} °C` : '—'}</dd></div><div><dt>Latest LH / Mucus</dt><dd>${escapeHtml([fert.latestLh, fert.latestMucus].filter(Boolean).join(' · ') || '—')}</dd></div></dl>${link('fertility', 'View body signals', { glyph: 'right' })}</section>` : '';
+  const fertilityCard = activeTab === 'patterns' && fert?.count
+    ? `<section class="surface prose"><h2>${t('Body signals (last 30 days)', lang)}</h2><p>${quantity(fert.count, 'logged day', 'logged days', lang)}.</p><dl class="summary-list"><div><dt>${t('Average BBT', lang)}</dt><dd>${fert.averageBbt != null ? `${formatMetric(fert.averageBbt, lang)} °C` : '—'}</dd></div><div><dt>${t('Latest LH / Mucus', lang)}</dt><dd>${escapeHtml([fert.latestLh ? t(fert.latestLh, lang) : '', fert.latestMucus ? t(fert.latestMucus, lang) : ''].filter(Boolean).join(' · ') || '—')}</dd></div></dl>${link('fertility', t('View body signals', lang), { glyph: 'right' })}</section>`
+    : '';
   const flags = analysis.cycle.flags ?? [];
-  const flagsCard = flags.length ? `<section class="surface prose"><h2>${t('Cycle pattern notices', lang)}</h2><ul class="flag-list">${flags.map(f => `<li>${escapeHtml(f.message)}</li>`).join('')}</ul><p class="analysis-note">Observed from saved dates only; not a diagnosis. Share your Health Report with a clinician if patterns persist.</p></section>` : '';
+  const flagsCard = activeTab === 'report' && flags.length
+    ? `<section class="surface prose"><h2>${t('Cycle pattern notices', lang)}</h2><ul class="flag-list">${flags.map(f => `<li>${escapeHtml(f.message)}</li>`).join('')}</ul><p class="analysis-note">${lang === 'id' ? 'Dihitung dari tanggal yang tersimpan; bukan diagnosis medis. Bagikan Laporan Kesehatan ke dokter bila pola ini terus berulang.' : 'Observed from saved dates only; not a diagnosis. Share your Health Report with a clinician if patterns persist.'}</p></section>`
+    : '';
 
-  const storiesSection = renderBodyStories(image, analysis.stories, lang);
-  const corrCard = renderPhaseMap(image, analysis.correlations, lang);
   const shift = analysis.lutealShift;
-  const lutealShiftCard = shift?.detected
+  const lutealShiftCard = activeTab === 'report' && shift?.detected
     ? `<section class="surface prose luteal-shift-card" aria-labelledby="luteal-shift-title">
         <div class="section-top"><h2 id="luteal-shift-title">${t('Luteal mood & stress shift (PMDD awareness)', lang)}</h2><span class="care-kind-pill">${t('Pattern observed', lang)}</span></div>
         <p>${t('Logged entries show noticeably higher stress or heavier moods in your luteal phase compared with follicular days', lang)}${shift.lutealStress != null && shift.follicularStress != null ? ` (${t('Stress', lang)} ${shift.lutealStress}/5 vs ${shift.follicularStress}/5)` : ''}${shift.lutealLowShare > 0 ? ` · ${Math.round(shift.lutealLowShare * 100)}% ${t('Low / Tired / Tender check-ins in luteal', lang)}` : ''}.</p>
         <p class="analysis-note">${t('Observed from saved logs only — not a diagnosis. Clinical PMDD tracking reviews at least two consecutive cycles; export your report to share with a healthcare professional.', lang)}</p>
-        <div class="actions">${link('report', t('Open health report', lang), { style: 'secondary', glyph: 'note' })}</div>
       </section>`
     : '';
 
   const peri = analysis.perimenopause;
-  const periCard = (state.account?.goalMode === 'perimenopause' || (peri?.recent30?.total ?? 0) > 0)
-    ? `<section class="surface prose"><h2>${t('Perimenopause 30-day trend', lang)}</h2><p>Last 30 days: ${peri.recent30.hotFlashes} hot flashes, ${peri.recent30.nightSweats} night sweats, ${peri.recent30.poorSleep} poor sleep nights (trend: <strong>${escapeHtml(peri.trend)}</strong>).</p></section>`
+  const periCard = activeTab === 'patterns' && (state.account?.goalMode === 'perimenopause' || (peri?.recent30?.total ?? 0) > 0)
+    ? `<section class="surface prose"><h2>${t('Perimenopause 30-day trend', lang)}</h2><p>${lang === 'id'
+      ? `30 hari terakhir: ${peri.recent30.hotFlashes} sensasi panas, ${peri.recent30.nightSweats} keringat malam, ${peri.recent30.poorSleep} malam tidur kurang nyenyak (tren: <strong>${escapeHtml(t(peri.trend === 'steady' ? 'Steady' : peri.trend, lang))}</strong>).`
+      : `Last 30 days: ${peri.recent30.hotFlashes} hot flashes, ${peri.recent30.nightSweats} night sweats, ${peri.recent30.poorSleep} poor sleep nights (trend: <strong>${escapeHtml(peri.trend)}</strong>).`}</p></section>`
     : '';
 
-  const habitsCard = hasHabits
-    ? `<section class="surface prose"><h2>${t('Habits & meds summary', lang)}</h2><dl class="summary-list"><div><dt>${t('Average water', lang)}</dt><dd>${hs.averageWater != null ? `${hs.averageWater} glasses` : '—'}</dd></div><div><dt>${t('Latest weight', lang)}</dt><dd>${hs.latestWeight != null ? `${hs.latestWeight} kg` : '—'}</dd></div><div><dt>${t('Meds taken / missed', lang)}</dt><dd>${hs.medsTaken} / ${hs.medsMissed}</dd></div></dl>${hs.topTags.length ? `<p class="care-note">Top tags: ${hs.topTags.map(tg => `${escapeHtml(tg.name)} (${tg.count})`).join(', ')}</p>` : ''}${link('habits', t('Habits & meds', lang), { glyph: 'right' })}</section>`
+  const habitsCard = activeTab === 'patterns' && hasHabits
+    ? `<section class="surface prose"><h2>${t('Habits & meds summary', lang)}</h2><dl class="summary-list"><div><dt>${t('Average water', lang)}</dt><dd>${hs.averageWater != null ? `${formatMetric(hs.averageWater, lang)} ${t('glasses', lang)}` : '—'}</dd></div><div><dt>${t('Latest weight', lang)}</dt><dd>${hs.latestWeight != null ? `${hs.latestWeight} kg` : '—'}</dd></div><div><dt>${t('Meds taken / missed', lang)}</dt><dd>${hs.medsTaken} / ${hs.medsMissed}</dd></div></dl>${hs.topTags.length ? `<p class="care-note">${t('Top tags', lang)}: ${hs.topTags.map(tg => `${escapeHtml(tg.name)} (${tg.count})`).join(', ')}</p>` : ''}${link('habits', t('Habits & meds', lang), { glyph: 'right' })}</section>`
     : '';
 
-  return `${title}${storiesSection}<div data-insights-content>${renderInsightsContent(image,state)}</div>${corrCard}${lutealShiftCard}${flagsCard}${fertilityCard}${periCard}${habitsCard}<p class="insight-announcement" data-insight-announcement role="status"></p>`;
+  return `${title}${renderInsightsTabs(activeTab, lang)}<div data-insights-content>${renderInsightsContent(image,state)}</div>${lutealShiftCard}${flagsCard}${fertilityCard}${periCard}${habitsCard}<p class="insight-announcement" data-insight-announcement role="status"></p>`;
 }
 
 export const carePrompts = [
@@ -1641,7 +1977,7 @@ function careTurn(turn, last, emblem, uiLang = 'en', paused = false) {
     <div class="care-reply">${emblem}<article class="care-answer${reply.kind === 'urgent' ? ' care-urgent' : ''}${reply.kind === 'boundary' ? ' care-boundary' : ''}" ${last ? 'id="latest-answer" tabindex="-1"' : ''}>
       <div class="care-answer-head"><span class="care-answer-title">${icon(kindIcon)}<h3>${t(label, uiLang)}</h3></span><span class="care-kind-pill">${t(kindTag, uiLang)}</span><button type="button" class="action secondary care-copy-btn" data-action="copy-care" aria-label="${escapeHtml(t('Copy reply', uiLang))}">${icon('note')}<span>${t('Copy', uiLang)}</span></button></div>
       ${reply.paragraphs.map(text => `<p lang="${turn.language === 'id' ? 'id' : 'en'}" data-care-text>${escapeHtml(text)}</p>`).join('')}
-      ${reply.context ? `<div class="care-context"><div class="care-context-head">${icon('shield')}<strong>${t('Saved history included', uiLang)}</strong><span>${reply.context.from && reply.context.through ? formatDate(reply.context.from) + ' – ' + formatDate(reply.context.through) : t('As of', uiLang) + ' ' + formatDate(reply.context.asOf)}</span></div><ul lang="${turn.language === 'id' ? 'id' : 'en'}">${reply.context.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
+      ${reply.context ? `<div class="care-context"><div class="care-context-head">${icon('shield')}<strong>${t('Saved history included', uiLang)}</strong><span>${reply.context.from && reply.context.through ? formatDate(reply.context.from, dateLabel, uiLang) + ' – ' + formatDate(reply.context.through, dateLabel, uiLang) : t('As of', uiLang) + ' ' + formatDate(reply.context.asOf, dateLabel, uiLang)}</span></div><ul lang="${turn.language === 'id' ? 'id' : 'en'}">${reply.context.lines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul></div>` : ''}
       ${sourceList}${followUpRow}
     </article></div></li>`;
 }
@@ -1676,7 +2012,13 @@ function companion(image, state, query) {
       <ol class="care-log" aria-label="Recent conversation">${turns.map((turn, i) => careTurn(turn, i === turns.length - 1, i === turns.length - 1 ? latestEmblem : emblem, lang, paused)).join('')}
         <li class="care-turn" data-care-pending ${pending ? '' : 'hidden'}><div class="care-question"><p data-care-message>${escapeHtml(pending ?? '')}</p></div><div class="care-reply care-waiting">${waitingMascot}<div class="care-thinking-bubble"><span class="care-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><p role="status" data-care-progress>${pending ? t('Lumi is preparing a reply…', lang) : ''}</p></div></div></li>
       </ol>
-      ${paused ? `<div class="surface prose"><p>${t('Tracking consent is paused.', lang)}</p>${link('privacy', t('Open Privacy & data', lang), { glyph:'right' })}</div>` : `<form data-form="care" class="care-composer">
+      ${paused ? `<div class="surface prose"><p>${t('Tracking consent is paused.', lang)}</p>${link('privacy', t('Open Privacy & data', lang), { glyph:'right' })}</div>` : `<div class="care-companion-tools" role="group" aria-label="Companion tools">
+        <button type="button" class="action secondary care-tool-chip" data-action="toggle-companion-breathing" aria-pressed="${Boolean(state.careBreathingOpen)}">${icon('cycle-orbit')}<span>${t('Guided breathing', lang)}</span></button>
+        ${!turns.length ? `<button type="button" class="action secondary care-tool-chip" data-action="care-prefill" data-prefill="${escapeHtml(t('Help me reflect gently on how I am feeling today without judgment.', lang))}">${icon('spark')}<span>${t('Daily reflection', lang)}</span></button>
+        <button type="button" class="action secondary care-tool-chip" data-action="care-prefill" data-prefill="${escapeHtml(t('What pattern stands out in my recent logs, and how can I care for myself gently this week?', lang))}">${icon('insights')}<span>${t('Explain my patterns', lang)}</span></button>` : ''}
+      </div>
+      ${state.careBreathingOpen ? `<div class="care-breathing-drawer">${breathingWidget(lang)}</div>` : ''}
+      <form data-form="care" class="care-composer">
         <div class="care-input"><textarea name="question" rows="1" maxlength="1200" aria-label="Message Lumi" aria-describedby="care-message-storage" required placeholder="${escapeHtml(t('Message Lumi…', lang))}" ${pending ? 'readonly' : ''}>${draft}</textarea><button type="submit" class="action primary" aria-label="Send message" ${pending ? 'disabled' : ''}>${icon('right')}</button></div>
         <div class="care-toolbar">
           <label class="care-history-pill"><input type="checkbox" name="history" aria-describedby="care-history-scope">${icon('shield')}<span>${t('Include saved-record summary', lang)}</span></label>
@@ -1712,7 +2054,7 @@ function report(image, state) {
   return `${heading(t('Health report', lang), t('Choose the dates and records you want to review or share.', lang))}
     <div class="report-dashboard">
     <section class="surface prose report-preview" id="report-preview" tabindex="-1" aria-labelledby="report-preview-title">
-      <div class="section-top"><h2 id="report-preview-title">${t('Report preview', lang)}</h2><span>${formatDate(data.from)} – ${formatDate(data.to)}</span></div>
+      <div class="section-top"><h2 id="report-preview-title">${t('Report preview', lang)}</h2><span>${formatDate(data.from, dateLabel, lang)} – ${formatDate(data.to, dateLabel, lang)}</span></div>
       <div class="report-dial"><strong>${data.periods.length + data.moods.length + data.symptoms.length + data.sleep.length + data.notes.length}</strong><span>${t('Tracking entries', lang)}</span></div>
       <dl class="report-metrics">${metrics.map(([value,label]) => `<div><dt>${t(label, lang)}</dt><dd>${value}</dd></div>`).join('')}</dl>
       <p>${t(selection.includeNotes ? 'Journal notes are included when available.' : 'Journal notes are excluded.', lang)}</p>
@@ -1908,6 +2250,126 @@ function privacy(state) {
         ${button('privacy-delete-dialog', t('Delete account', lang), { style:'danger' })}
       </section>
     </div>`;
+}
+
+export function renderAppHeader(image, state, lang = 'en') {
+  const discreetActive = Boolean(state.discreet);
+  const prefsOpen = Boolean(state.prefsSheetOpen);
+  return `<header class="app-header">
+    <a href="#/home" class="header-logo" aria-label="LUNARA">${image('brand/logo-mark', { decorative: true })}<span class="header-wordmark">LUNARA</span></a>
+    <div class="header-actions">
+      <button type="button" class="header-action header-action--bare${discreetActive ? ' is-active' : ''}" data-action="toggle-discreet" aria-pressed="${discreetActive}" aria-label="${escapeHtml(t(discreetActive ? 'Disable privacy blur' : 'Enable privacy blur', lang))}">${icon(discreetActive ? 'eye-off' : 'eye')}</button>
+      <button type="button" class="header-action header-action--pill${prefsOpen ? ' is-active' : ''}" data-action="toggle-preferences-sheet" aria-haspopup="dialog" aria-expanded="${prefsOpen}" aria-label="${escapeHtml(t('Open preferences', lang))}">${icon('settings')}</button>
+    </div>
+  </header>`;
+}
+
+export function renderPreferencesSheet(state, lang = 'en') {
+  if (!state.prefsSheetOpen) return '';
+  const account = state.account ?? {};
+  const currentTheme = ['blush', 'sage', 'night'].includes(state.theme) ? state.theme : 'blush';
+  const discreetActive = Boolean(state.discreet);
+  const camouflageActive = Boolean(state.camouflage);
+  const reduceMotionActive = Boolean(state.reduceMotion);
+  const perm = state.notificationPermission ?? 'default';
+  const notifSub = perm === 'granted'
+    ? (account.reminderTime ? `${t('Notifications enabled', lang)} · ${escapeHtml(account.reminderTime)}` : t('Notifications enabled', lang))
+    : perm === 'denied'
+      ? t('Notifications blocked in browser', lang)
+      : perm === 'unsupported'
+        ? t('Browser notifications unavailable', lang)
+        : t('Daily check-in reminder status', lang);
+
+  const themeButtons = [
+    ['blush', 'Blush'],
+    ['sage', 'Sage'],
+    ['night', 'Night'],
+  ].map(([id, label]) => `<button type="button" class="prefs-seg-btn" data-action="set-theme" data-theme="${id}" aria-pressed="${currentTheme === id}">${escapeHtml(t(label, lang))}</button>`).join('');
+
+  const langButtons = [
+    ['id', 'ID'],
+    ['en', 'EN'],
+  ].map(([code, label]) => `<button type="button" class="prefs-seg-btn" data-action="select-pref-language" data-language="${code}" aria-pressed="${lang === code}">${label}</button>`).join('');
+
+  return `<div class="prefs-layer" data-prefs-layer>
+    <button type="button" class="prefs-backdrop" data-action="close-preferences-sheet" tabindex="-1" aria-label="${escapeHtml(t('Close preferences', lang))}"></button>
+    <section class="prefs-sheet" role="dialog" aria-modal="true" aria-labelledby="prefs-sheet-title" data-prefs-sheet>
+      <div class="prefs-handle" aria-hidden="true"><span></span></div>
+      <div class="prefs-sheet-head">
+        <h2 id="prefs-sheet-title">${t('Quick preferences', lang)}</h2>
+        <button type="button" class="header-action header-action--bare prefs-close" data-action="close-preferences-sheet" aria-label="${escapeHtml(t('Close preferences', lang))}">${icon('close')}</button>
+      </div>
+      <div class="prefs-groups">
+        <div class="prefs-group">
+          <span class="prefs-group-label">${t('Privacy & security', lang)}</span>
+          <div class="prefs-list">
+            <div class="prefs-row">
+              <span class="prefs-row-icon" aria-hidden="true">${icon(discreetActive ? 'eye-off' : 'eye')}</span>
+              <div class="prefs-row-copy"><strong>${t('Discreet privacy blur', lang)}</strong><span>${t('Blur sensitive details on screen', lang)}</span></div>
+              <button type="button" class="prefs-toggle" data-action="toggle-discreet" aria-pressed="${discreetActive}">${t(discreetActive ? 'On' : 'Off', lang)}</button>
+            </div>
+            <div class="prefs-row">
+              <span class="prefs-row-icon" aria-hidden="true">${icon('shield')}</span>
+              <div class="prefs-row-copy"><strong>${t('Discreet app camouflage', lang)}</strong><span>${t('Neutral "Daily Notes" tab title', lang)}</span></div>
+              <button type="button" class="prefs-toggle" data-action="toggle-camouflage" aria-pressed="${camouflageActive}">${t(camouflageActive ? 'On' : 'Off', lang)}</button>
+            </div>
+            ${account.hasPin ? `<button type="button" class="prefs-row prefs-row--link" data-action="lock-app">
+              <span class="prefs-row-icon" aria-hidden="true">${icon('shield')}</span>
+              <div class="prefs-row-copy"><strong>${t('Lock app', lang)}</strong><span>${t('Lock LUNARA with your PIN now', lang)}</span></div>
+              <span class="prefs-row-trail" aria-hidden="true">${icon('chevron')}</span>
+            </button>` : ''}
+            <a href="#/privacy" class="prefs-row prefs-row--link" data-close-prefs>
+              <span class="prefs-row-icon" aria-hidden="true">${icon('shield')}</span>
+              <div class="prefs-row-copy"><strong>${t('Privacy & data', lang)}</strong><span>${t('Control consent, export, or delete data', lang)}</span></div>
+              <span class="prefs-row-trail" aria-hidden="true">${icon('chevron')}</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="prefs-group">
+          <span class="prefs-group-label">${t('Appearance & theme', lang)}</span>
+          <div class="prefs-list">
+            <div class="prefs-row prefs-row--stacked">
+              <span class="prefs-row-icon" aria-hidden="true">${icon(currentTheme === 'night' ? 'moon' : currentTheme === 'sage' ? 'leaf' : 'spark')}</span>
+              <div class="prefs-row-copy"><strong>${t('Color & eye comfort', lang)}</strong></div>
+              <div class="prefs-seg" role="group" aria-label="${escapeHtml(t('Appearance & theme', lang))}">${themeButtons}</div>
+            </div>
+            <div class="prefs-row">
+              <span class="prefs-row-icon" aria-hidden="true">${icon('globe')}</span>
+              <div class="prefs-row-copy"><strong>${t('Language', lang)}</strong><span>${t('Choose interface and reply language', lang)}</span></div>
+              <div class="prefs-seg" role="group" aria-label="${escapeHtml(t('Language', lang))}">${langButtons}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="prefs-group">
+          <span class="prefs-group-label">${t('Guides & settings', lang)}</span>
+          <div class="prefs-list">
+            <a href="#/wellness" class="prefs-row prefs-row--link" data-close-prefs>
+              <span class="prefs-row-icon" aria-hidden="true">${icon('book')}</span>
+              <div class="prefs-row-copy"><strong>${t('Wellness library', lang)}</strong><span>${t('Cycle syncing, 4-7-8 breathing & articles', lang)}</span></div>
+              <span class="prefs-row-trail" aria-hidden="true">${icon('chevron')}</span>
+            </a>
+            ${perm === 'default' ? `<div class="prefs-row">
+              <span class="prefs-row-icon" aria-hidden="true">${icon('bell')}</span>
+              <div class="prefs-row-copy"><strong>${t('Daily reminder', lang)}</strong><span>${notifSub}</span></div>
+              <button type="button" class="prefs-toggle" data-action="reminder-permission">${t('On', lang)}</button>
+            </div>` : `<a href="#/settings" class="prefs-row prefs-row--link" data-close-prefs>
+              <span class="prefs-row-icon" aria-hidden="true">${icon('bell')}</span>
+              <div class="prefs-row-copy"><strong>${t('Daily reminder', lang)}</strong><span>${notifSub}</span></div>
+              <span class="prefs-row-trail" aria-hidden="true">${icon('chevron')}</span>
+            </a>`}
+            <div class="prefs-row">
+              <span class="prefs-row-icon" aria-hidden="true">${icon('cycle-orbit')}</span>
+              <div class="prefs-row-copy"><strong>${t('Reduce interface motion', lang)}</strong><span>${t('Minimize animations across LUNARA', lang)}</span></div>
+              <button type="button" class="prefs-toggle" data-action="toggle-reduce-motion" aria-pressed="${reduceMotionActive}">${t(reduceMotionActive ? 'On' : 'Off', lang)}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="prefs-sheet-foot"><a href="#/settings" class="action secondary prefs-full-btn" data-close-prefs>${t('Full settings', lang)}</a></div>
+    </section>
+  </div>`;
 }
 
 export function renderScreen(route, image, state) {
