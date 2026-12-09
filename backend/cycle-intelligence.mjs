@@ -58,11 +58,29 @@ function observedIntervals(records) {
   return { intervals, interrupted };
 }
 
-function estimate(recent, latest, today, needsReview) {
+function estimate(recent, latest, today, needsReview, declaredCycleLength = null) {
   const none = status => ({ status });
   if (needsReview) return none('review-history');
   if (latest?.end === null) return none('open-period');
-  if (recent.length < MIN_INTERVALS) return none('insufficient-history');
+  if (recent.length < MIN_INTERVALS) {
+    if (latest && Number.isInteger(declaredCycleLength) && declaredCycleLength >= 21 && declaredCycleLength <= 45) {
+      const middle = declaredCycleLength;
+      const from = latest.start + Math.max(1, middle - MIN_PADDING);
+      const to = latest.start + middle + MIN_PADDING;
+      if (from <= latest.end) return none('review-history');
+      if (today > to) return none('expired-window');
+      return {
+        status: 'estimated',
+        basis: 'declared-cycle',
+        date: dateAt(latest.start + middle),
+        from: dateAt(from),
+        to: dateAt(to),
+        intervalsUsed: 0,
+        cycleLengthUsed: middle,
+      };
+    }
+    return none('insufficient-history');
+  }
   const values = recent.map(entry => entry.days);
   const low = Math.min(...values);
   const high = Math.max(...values);
@@ -145,7 +163,8 @@ function estimatePhase({ records, closed, next, medianDays, medianPeriodDays, to
   if (recorded) {
     return { phase: 'menstrual', cycleDay, fertileWindow: null, disclaimer: PHASE_DISCLAIMER };
   }
-  if (next.status !== 'estimated' || !medianDays) {
+  const effectiveCycleDays = medianDays ?? (next?.basis === 'declared-cycle' ? next.cycleLengthUsed : null);
+  if (next.status !== 'estimated' || !effectiveCycleDays) {
     return {
       phase: estimated ? 'menstrual' : 'undetermined',
       cycleDay: cycleDay <= MAX_HORIZON ? cycleDay : null,
@@ -153,7 +172,7 @@ function estimatePhase({ records, closed, next, medianDays, medianPeriodDays, to
       disclaimer: PHASE_DISCLAIMER,
     };
   }
-  const cycleLen = Math.round(medianDays);
+  const cycleLen = Math.round(effectiveCycleDays);
   const periodLen = medianPeriodDays ? Math.round(medianPeriodDays) : 5;
   const ovOffset = Math.max(periodLen + 1, cycleLen - 14);
   const fertileFrom = latest.start + Math.max(periodLen, ovOffset - 5);
@@ -564,7 +583,7 @@ function computeLutealShift(correlations) {
   };
 }
 
-export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [], fertility = [], habits = [], medications = [], kicks = [], goalMode = 'cycle', pregnancyStart = null, hormonalNoBleed = false, irregularMode = false }, asOf) {
+export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep = [], fertility = [], habits = [], medications = [], kicks = [], goalMode = 'cycle', pregnancyStart = null, hormonalNoBleed = false, irregularMode = false, declaredCycleLength = null }, asOf) {
   const today = dayNumber(asOf);
   if (today === null) throw new TypeError('Provide a valid local calendar date');
   const { records, needsReview } = normalizeCycles(cycles, today);
@@ -578,7 +597,7 @@ export function analyzeHistory({ cycles = [], moods = [], symptoms = [], sleep =
     ? { status: 'hormonal-suppression' }
     : irregular
       ? { status: 'irregular-mode' }
-      : estimate(recent, latest, today, needsReview || interrupted);
+      : estimate(recent, latest, today, needsReview || interrupted, declaredCycleLength);
   const recorded = closed.some(record => record.start <= today && today <= record.end) || latest?.start === today;
   const estimated = !suppressed && !irregular && next.status === 'estimated' && next.from <= asOf && asOf <= next.to;
   const medianDays = median(intervals.map(entry => entry.days));

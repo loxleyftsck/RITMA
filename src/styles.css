@@ -452,7 +452,7 @@ img { display: block; max-width: 100%; }
 
 .app-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); max-width: 1580px; min-height: 100svh; margin: auto; }
 .rail { position: sticky; align-self: start; top: 0; height: 100svh; padding: 2rem 1.15rem; border-right: 1px solid var(--line); background: var(--rail-bg); }
-.rail-logo { display: block; margin: 0 .4rem 2.15rem; border-radius: .4rem; }
+.rail-logo { display: inline-flex; align-items: center; min-height: 44px; margin: 0 .4rem 1.85rem; border-radius: .4rem; }
 .rail-logo img { width: 9rem; height: auto; }
 .desktop-nav { display: grid; gap: .25rem; }
 .desktop-nav.supporting { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
@@ -895,7 +895,7 @@ html.is-scrolled .header-logo {
   background: #fff7fa;
 }
 .layer-pill {
-  min-height: 36px;
+  min-height: 44px;
   padding: .28rem .78rem;
   border: 0;
   border-radius: 999px;
@@ -1462,6 +1462,7 @@ html.is-scrolled .header-logo {
 .care-history-pill input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--mauve); cursor: pointer; }
 .care-history-pill .icon { width: .88rem; height: .88rem; color: var(--mauve); flex: none; }
 .care-history-pill:has(input:checked) { background: var(--faint); border-color: var(--mauve); color: var(--pressed); }
+.care-cloud-badge { background: var(--lavender, #f4eefb); color: var(--pressed); }
 .care-lang-pill { padding-inline: .55rem; min-height: 44px; }
 .care-lang-pill select { border: 0; background: transparent; color: var(--ink); font-size: .82rem; font-weight: 650; cursor: pointer; min-height: 44px; min-width: 44px; padding: .35rem .45rem; }
 .medical-help { width: fit-content; max-width: 100%; color: var(--ink); font-size: .84rem; }
@@ -5524,4 +5525,426 @@ html[data-theme="night"] .calendar-adaptive-card {
   .period-range-pill, .period-chip, .period-cal-day span {
     transition: none !important;
   }
+}
+
+/* Touch-Target & Scroll Edge Polish */
+@media (max-width: 925px) {
+  .header-logo {
+    min-height: 44px;
+    padding-block: .25rem;
+  }
+  .today-week-days {
+    overflow-x: auto;
+    grid-template-columns: repeat(7, minmax(44px, 1fr));
+    scrollbar-width: none;
+  }
+  .today-week-days::-webkit-scrollbar { display: none; }
+}
+
+/* Wave 1: Sleep & Body Signals Modern Bottom Sheets */
+dialog:is([data-sheet="sleep"], [data-sheet="fertility"], [data-sheet="wrapped"]) {
+  max-width: min(94vw, 26rem);
+  padding: 1rem 1.15rem 1.2rem;
+  border-radius: 24px;
+  background: var(--paper);
+}
+@media (max-width: 670px) {
+  dialog:is([data-sheet="sleep"], [data-sheet="fertility"], [data-sheet="wrapped"]) {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    overflow-y: auto;
+    border-radius: 26px 26px 0 0;
+    border-bottom: 0;
+    padding: .55rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -16px 42px rgba(36, 27, 45, 0.18);
+  }
+}
+.sheet-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-width: 0;
+}
+.sheet-art-pill {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--faint);
+  color: var(--mauve);
+  flex: none;
+}
+.sheet-art-pill .icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.sheet-date-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  gap: .28rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: .1rem;
+}
+.sheet-date-strip::-webkit-scrollbar { display: none; }
+.sheet-date-chip {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .08rem;
+  min-height: 48px;
+  padding: .2rem .1rem;
+  border: 1px solid var(--line);
+  border-radius: .82rem;
+  background: var(--surface-bg);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.sheet-date-chip span { font-size: .66rem; font-weight: 600; color: var(--subtle); }
+.sheet-date-chip strong { font-size: .86rem; font-variant-numeric: tabular-nums; }
+.sheet-date-chip[aria-pressed="true"] {
+  background: var(--mauve);
+  border-color: var(--mauve);
+  color: var(--primary-ink, #fff);
+}
+.sheet-date-chip[aria-pressed="true"] span { color: var(--primary-ink, #fff); opacity: .9; }
+
+.sleep-dial-card {
+  display: grid;
+  gap: .65rem;
+  padding: .78rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: 1.05rem;
+  background: var(--surface-bg);
+}
+.sleep-dial-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.sheet-section-block {
+  display: grid;
+  gap: .38rem;
+}
+.sheet-section-label {
+  font-size: .76rem;
+  font-weight: 700;
+  color: var(--subtle);
+  letter-spacing: .02em;
+}
+.sleep-stepper-row {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+.sheet-step-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: .25rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 .78rem/1 var(--sans);
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+.sheet-step-btn .icon { width: .95rem; height: .95rem; }
+.sleep-duration-readout {
+  min-width: 4.5rem;
+  text-align: center;
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.sheet-range-slider {
+  width: 100%;
+  min-height: 36px;
+  accent-color: var(--mauve);
+  cursor: pointer;
+}
+.sleep-quality-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .45rem;
+}
+.sleep-quality-card {
+  display: grid;
+  justify-items: center;
+  gap: .28rem;
+  min-height: 62px;
+  padding: .55rem .35rem;
+  border: 1.5px solid var(--line);
+  border-radius: .95rem;
+  background: var(--surface-bg);
+  color: var(--ink);
+  font: 600 .8rem/1.1 var(--sans);
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+.sleep-quality-card[aria-pressed="true"] {
+  border-color: var(--mauve);
+  background: var(--faint);
+  color: var(--pressed);
+}
+.sleep-quality-icon .icon { width: 1.25rem; height: 1.25rem; color: var(--mauve); }
+.sheet-flow-chip { display: inline-flex; align-items: center; gap: .36rem; }
+.flow-drops { color: var(--mauve); font-size: .62rem; letter-spacing: .04em; }
+
+/* Wave 2: Interactive Cycle Orbit Strip & Lunar Wrapped Story */
+.orbit-phase-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .3rem;
+  margin-top: .72rem;
+}
+.orbit-phase-btn {
+  position: relative;
+  min-height: 44px;
+  padding: .28rem .25rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--subtle);
+  font: 600 .73rem/1.15 var(--sans);
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+.orbit-phase-btn.is-current::after {
+  content: "";
+  position: absolute;
+  top: .28rem;
+  right: .28rem;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mauve);
+}
+.orbit-phase-btn[aria-pressed="true"] {
+  background: var(--paper);
+  border-color: var(--mauve);
+  color: var(--pressed);
+  font-weight: 700;
+}
+html[data-theme="night"] .orbit-phase-btn {
+  background: rgba(36, 27, 45, 0.72);
+}
+html[data-theme="night"] .orbit-phase-btn[aria-pressed="true"] {
+  background: #3a2738;
+  color: #f7dce8;
+}
+
+.wrapped-entry-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .85rem;
+  margin-bottom: 1rem;
+  padding: .95rem 1.05rem;
+  text-align: left;
+  cursor: pointer;
+  background: linear-gradient(135deg, #fffefd, #f9ecf2 60%, #f1eaf9);
+  transition: transform .18s var(--ease-press), border-color .18s ease;
+}
+.wrapped-entry-card:hover { border-color: var(--mauve); }
+.wrapped-entry-glow {
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 1rem;
+  display: grid;
+  place-items: center;
+  background: var(--primary-bg);
+  color: var(--primary-ink, #fff);
+}
+.wrapped-entry-glow .icon { width: 1.25rem; height: 1.25rem; }
+.wrapped-entry-copy { display: grid; gap: .12rem; min-width: 0; }
+.wrapped-entry-kicker { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mauve); }
+.wrapped-entry-copy strong { font-family: var(--serif); font-size: 1.06rem; font-weight: 600; color: var(--ink); }
+.wrapped-entry-copy span:last-child { font-size: .8rem; color: var(--subtle); }
+.wrapped-entry-arrow { color: var(--subtle); }
+html[data-theme="sage"] .wrapped-entry-card {
+  background: linear-gradient(135deg, #fcfefd, #ebf5ef 65%, #e5f0eb);
+}
+html[data-theme="night"] .wrapped-entry-card {
+  background: linear-gradient(135deg, #271f2e, #362535 62%, #2c243a);
+}
+
+.wrapped-deck {
+  display: grid;
+  gap: .85rem;
+}
+.wrapped-progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .32rem;
+}
+.wrapped-progress-seg {
+  min-height: 28px;
+  padding: 11px 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.wrapped-progress-seg::before {
+  content: "";
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background-color .2s ease;
+}
+.wrapped-progress-seg[aria-current="true"]::before {
+  background: var(--mauve);
+}
+.wrapped-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.wrapped-kicker {
+  padding: .22rem .68rem;
+  border-radius: 999px;
+  background: var(--faint);
+  color: var(--pressed);
+  font-size: .76rem;
+  font-weight: 700;
+}
+.wrapped-body {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: .55rem;
+  padding: .75rem .45rem .35rem;
+}
+.wrapped-art img {
+  width: 6.2rem;
+  height: 6.2rem;
+  object-fit: contain;
+}
+.wrapped-body h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(1.5rem, 5vw, 1.95rem);
+  line-height: 1.12;
+  color: var(--ink);
+}
+.wrapped-subtitle {
+  margin: 0;
+  max-width: 34ch;
+  font-size: .92rem;
+  line-height: 1.48;
+  color: var(--ink);
+}
+.wrapped-detail {
+  margin: .2rem 0 0;
+  max-width: 36ch;
+  font-size: .8rem;
+  line-height: 1.45;
+  color: var(--subtle);
+}
+.wrapped-bars {
+  list-style: none;
+  margin: .4rem 0 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  gap: .42rem;
+}
+.wrapped-bars li {
+  display: grid;
+  grid-template-columns: 4.8rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  gap: .5rem;
+  font-size: .8rem;
+  text-align: left;
+}
+.wrapped-bar-track {
+  height: .55rem;
+  border-radius: 999px;
+  background: var(--faint);
+  overflow: hidden;
+}
+.wrapped-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mauve);
+}
+.wrapped-bar-fill[data-mood-tone="radiant"] { background: #e89b6a; }
+.wrapped-bar-fill[data-mood-tone="calm"] { background: #679c7b; }
+.wrapped-bar-fill[data-mood-tone="tender"] { background: #c96893; }
+.wrapped-bar-fill[data-mood-tone="tired"] { background: #9374bc; }
+.wrapped-bar-fill[data-mood-tone="low"] { background: #6b81a6; }
+.wrapped-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem;
+  padding-top: .45rem;
+  border-top: 1px solid var(--line);
+}
+.wrapped-footer > .action { min-height: 44px; flex: 1 1 0; justify-content: center; }
+
+/* Wave 3: Touch-Scrubbable Trend Line & 30-Day Mood Color Heatmap */
+.trend-svg-stage {
+  touch-action: pan-y;
+  cursor: ew-resize;
+}
+.trend-scrub-line {
+  stroke: var(--mauve);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+  opacity: .7;
+  pointer-events: none;
+}
+.insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="radiant"] {
+  background: #fdf0e4;
+  border-color: #e9b994;
+}
+.insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="calm"] {
+  background: #eaf5ee;
+  border-color: #9dc5ad;
+}
+.insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="tender"] {
+  background: #fcebf2;
+  border-color: #e4a9c3;
+}
+.insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="tired"] {
+  background: #f2ecf9;
+  border-color: #c2b0df;
+}
+.insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="low"] {
+  background: #ebf0f8;
+  border-color: #aebfd8;
+}
+html[data-theme="night"] .insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="radiant"] {
+  background: #3d2d22;
+  border-color: #9e7050;
+}
+html[data-theme="night"] .insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="calm"] {
+  background: #21342a;
+  border-color: #53896b;
+}
+html[data-theme="night"] .insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="tender"] {
+  background: #3e2532;
+  border-color: #8f5070;
+}
+html[data-theme="night"] .insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="tired"] {
+  background: #2f263e;
+  border-color: #77609c;
+}
+html[data-theme="night"] .insight-wellness[data-filter="mood"] .insight-day.has-record[data-mood-tone="low"] {
+  background: #252e3e;
+  border-color: #5b7296;
 }

@@ -181,3 +181,77 @@ test('Indonesian replies show curated local citations and English retains its re
   assert.equal(urgent.sources[0].url, 'https://ayosehat.kemkes.go.id/penyakit/pendarahan-ibu');
   assert.equal((await care('How do I repair a broken window?', { language:'id' })).sources.length, 0);
 });
+
+test('Cloudflare Workers AI free tier enforces validation, explicit opt-in, safety bypass, and local fallback', async () => {
+  assert.throws(() => createCareRouter({ LUNARA_AI_PROVIDER: 'cloudflare' }), /CLOUDFLARE_ACCOUNT_ID/);
+  assert.throws(() => createCareRouter({
+    LUNARA_AI_PROVIDER: 'cloudflare',
+    CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    CLOUDFLARE_API_TOKEN: 'cf-test-token',
+    LUNARA_CF_MODEL: 'gpt-4o',
+  }), /@cf/);
+
+  const env = {
+    LUNARA_AI_PROVIDER: 'cloudflare',
+    CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    CLOUDFLARE_API_TOKEN: 'cf-test-token',
+  };
+  let calls = 0;
+  let observed = null;
+  const router = createCareRouter(env, async (url, req) => {
+    calls++;
+    observed = { url, headers: req.headers, redirect: req.redirect, body: JSON.parse(req.body) };
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '## Pola Siklus\nPerubahan suasana hati menjelang haid umum berkaitan dengan **fase luteal**.\n\nJika keluhan mengganggu aktivitas, pertimbangkan berdiskusi dengan tenaga medis.' } }],
+    }), { status: 200 });
+  });
+  assert.equal(router.provider, 'cloudflare');
+  assert.equal(router.mode, 'companion');
+
+  // Urgent prompts bypass Cloudflare even with allowCloud: true and includeHistory: true
+  const safetyReply = await care('I have chest pain and trouble breathing', { routeTopic: router, allowCloud: true, includeHistory: true });
+  assert.equal(safetyReply.kind, 'urgent');
+  assert.equal(calls, 0);
+
+  // Without explicit cloud consent (allowCloud: false), falls back to local library with zero cloud calls
+  const declined = await care('Kenapa suasana hati sensitif sebelum haid?', { language: 'id', routeTopic: router, allowCloud: false });
+  assert.equal(declined.provider, 'library');
+  assert.equal(calls, 0);
+
+  // With explicit opt-in, calls Cloudflare REST OpenAI endpoint with Bearer token and strips markdown
+  const companionReply = await answerCare({
+    question: 'Pola apa yang terlihat dari catatanku belakangan ini?',
+    language: 'id',
+    includeHistory: true,
+    allowCloud: true,
+    routeTopic: router,
+    readHistory: () => ({
+      asOf: '2026-12-09',
+      cycle: { loggedPeriods: 4, medianDays: 28 },
+      wellness: { moodDays: 6, symptomCount: 2, symptomCounts: [], sleepMinutes: { count: 4, average: 420 } },
+    }),
+  });
+  assert.equal(calls, 1);
+  assert.equal(companionReply.provider, 'cloudflare');
+  assert.equal(companionReply.topic, 'history');
+  assert.equal(observed.url, 'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1/chat/completions');
+  assert.equal(observed.headers.Authorization, 'Bearer cf-test-token');
+  assert.equal(observed.redirect, 'error');
+  assert.match(observed.body.messages[1].content, /Median jarak antar awal haid/);
+  assert.equal(companionReply.paragraphs.length, 2);
+  assert.doesNotMatch(companionReply.paragraphs[0], /##|\*\*/);
+
+  // 429 daily free-tier neuron limit falls back cleanly to local library
+  const quotaRouter = createCareRouter(env, async () => new Response('quota exceeded', { status: 429 }));
+  const quotaFallback = await care('Bagaimana cara mencatat tidur?', { language: 'id', routeTopic: quotaRouter, allowCloud: true });
+  assert.equal(quotaFallback.provider, 'library');
+  assert.equal(quotaFallback.topic, 'sleep');
+
+  // Classifier mode validates enum topic cleanly
+  const classifierRouter = createCareRouter({ ...env, LUNARA_CF_MODE: 'classifier' }, async () => new Response(JSON.stringify({
+    choices: [{ message: { content: '{"topic":"sleep"}' } }],
+  }), { status: 200 }));
+  const classified = await care('Jam tidurku acak seminggu ini', { language: 'id', routeTopic: classifierRouter, allowCloud: true });
+  assert.equal(classified.provider, 'cloudflare');
+  assert.equal(classified.topic, 'sleep');
+});

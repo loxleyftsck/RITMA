@@ -57,7 +57,7 @@ export function formatShortRange(from, to, lang = 'en') {
  */
 export function projectCycleForecasts(analysis, monthsAhead = 3) {
   const next = analysis?.cycle?.next;
-  const median = Number(analysis?.cycle?.medianDays);
+  const median = Number(analysis?.cycle?.medianDays || next?.cycleLengthUsed);
   if (next?.status !== 'estimated' || !ISO_RE.test(next.from) || !ISO_RE.test(next.to)) {
     return { periodWindows: [], fertileWindows: [] };
   }

@@ -37,6 +37,44 @@ test('parseHealthImport parses valid CSV and JSON and rejects invalid headers, v
   const overLimit = parseHealthImport(manyRows, '2026-12-01');
   assert.equal(overLimit.entries.length, 0);
   assert.match(overLimit.errors[0], /200/);
+
+  // Flo start_date/end_date CSV & length column
+  const floCsv = [
+    'start_date,end_date',
+    '2026-10-01,2026-10-05',
+    '2026-10-29,',
+  ].join('\n');
+  const parsedFlo = parseHealthImport(floCsv, '2026-12-01');
+  assert.deepEqual(parsedFlo.errors, []);
+  assert.deepEqual(parsedFlo.entries, [
+    { type: 'period', date: '2026-10-01', start: '2026-10-01', end: '2026-10-05' },
+    { type: 'period', date: '2026-10-29', start: '2026-10-29', end: null },
+  ]);
+
+  // Clue daily bleeding rows grouped into contiguous ranges
+  const clueCsv = [
+    'date,period',
+    '2026-09-30,none',
+    '2026-10-01,medium',
+    '2026-10-02,heavy',
+    '2026-10-03,light',
+    '2026-10-04,0',
+    '2026-11-01,medium',
+    '2026-11-02,light',
+  ].join('\n');
+  const parsedClue = parseHealthImport(clueCsv, '2026-12-01');
+  assert.deepEqual(parsedClue.errors, []);
+  assert.deepEqual(parsedClue.entries, [
+    { type: 'period', date: '2026-10-01', start: '2026-10-01', end: '2026-10-03' },
+    { type: 'period', date: '2026-11-01', start: '2026-11-01', end: '2026-11-02' },
+  ]);
+
+  // Standard LUNARA period JSON & CSV with duration + reversed-date rejection
+  const periodMixed = parseHealthImport('date,type,value\n2026-10-10,period,4\n2026-10-15,period,2026-10-12', '2026-12-01');
+  assert.deepEqual(periodMixed.entries, [
+    { type: 'period', date: '2026-10-10', start: '2026-10-10', end: '2026-10-13' },
+  ]);
+  assert.equal(periodMixed.errors.length, 1);
 });
 
 test('reminderDue evaluates local reminder time and daily deduplication', () => {

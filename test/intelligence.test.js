@@ -65,6 +65,34 @@ test('history with missing, open, inconsistent, highly variable and long interva
   assert.equal(analyzeHistory({ cycles: distant }, '2023-11-01').cycle.next.status, 'outside-horizon');
 });
 
+test('declaredCycleLength yields transparent initial estimate for 1 to 3 periods and yields to 3+ observed intervals or suppression modes', () => {
+  const onePeriod = [{ start: '2024-04-01', end: '2024-04-05', source: 'range' }];
+  const initial = analyzeHistory({ cycles: onePeriod, declaredCycleLength: 28 }, '2024-04-08').cycle;
+  assert.deepEqual(initial.next, {
+    status: 'estimated',
+    basis: 'declared-cycle',
+    date: '2024-04-29',
+    from: '2024-04-27',
+    to: '2024-05-01',
+    intervalsUsed: 0,
+    cycleLengthUsed: 28,
+  });
+  assert.equal(initial.estimatedPhase.phase, 'follicular');
+  assert.ok(initial.estimatedPhase.fertileWindow);
+  assert.equal(analyzeHistory({ cycles: onePeriod, declaredCycleLength: 28 }, '2024-04-15').cycle.estimatedPhase.phase, 'fertile');
+
+  // Suppressed by irregular mode, hormonal no-bleed, open period, or invalid declared length
+  assert.equal(analyzeHistory({ cycles: onePeriod, declaredCycleLength: 28, irregularMode: true }, '2024-04-10').cycle.next.status, 'irregular-mode');
+  assert.equal(analyzeHistory({ cycles: onePeriod, declaredCycleLength: 28, hormonalNoBleed: true }, '2024-04-10').cycle.next.status, 'hormonal-suppression');
+  assert.equal(analyzeHistory({ cycles: [{ start: '2024-04-01', end: null }], declaredCycleLength: 28 }, '2024-04-10').cycle.next.status, 'open-period');
+  assert.equal(analyzeHistory({ cycles: onePeriod, declaredCycleLength: 18 }, '2024-04-10').cycle.next.status, 'insufficient-history');
+
+  // Overridden once 3 observed intervals are present
+  const observed = analyzeHistory({ cycles: periods, declaredCycleLength: 22 }, '2024-04-10').cycle;
+  assert.equal(observed.next.intervalsUsed, 3);
+  assert.equal(observed.next.basis, undefined);
+});
+
 test('consistent records retain a planning range and use seven recent intervals', () => {
   const cycles = Array.from({ length: 10 }, (_, i) => {
     const date = new Date(Date.UTC(2024, 0, 1 + i * 31)).toISOString().slice(0, 10);

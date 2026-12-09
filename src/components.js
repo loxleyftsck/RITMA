@@ -87,13 +87,15 @@ export function fieldGroup(label, name, type = 'text', attributes = '', hint = '
   </div>`;
 }
 
-export function passwordField(label, name, attributes = '', { strength = false, hint = '' } = {}) {
+export function passwordField(label, name, attributes = '', { strength = false, hint = '', lang = 'en' } = {}) {
+  const showLabel = lang === 'id' ? 'Tampilkan kata sandi' : 'Show password';
+  const strengthText = lang === 'id' ? 'Minimal 10 karakter' : 'Minimum 10 characters';
   return `<div class="field-group" data-field-group="${name}">
-    <label class="field"><span>${label}</span><span class="password-field"><input name="${name}" type="password" ${attributes}><button type="button" class="password-toggle" data-action="toggle-password" aria-label="Show password" aria-pressed="false">${icon('eye')}</button></span></label>
+    <label class="field"><span>${label}</span><span class="password-field"><input name="${name}" type="password" ${attributes}><button type="button" class="password-toggle" data-action="toggle-password" aria-label="${showLabel}" aria-pressed="false">${icon('eye')}</button></span></label>
     <span class="field-hint" data-field-error="${name}" aria-live="polite">${hint}</span>
     ${strength ? `<div class="password-strength" data-password-strength data-level="empty">
       <div class="strength-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-      <span class="strength-label" aria-live="polite">Minimum 10 characters</span>
+      <span class="strength-label" aria-live="polite">${strengthText}</span>
     </div>` : ''}
   </div>`;
 }

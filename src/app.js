@@ -11,6 +11,8 @@ import { getCompanionScene, normalizeSpiritMood, renderSpiritRig } from './mood-
 import { renderSymptomPreview } from './symptom-visuals.js';
 import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderAppHeader, renderInsightsContent, renderPreferencesSheet, renderScreen, renderTodayCare, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { addDaysIso, formatShortRange, renderPeriodPickerMarkup } from './period-picker.js';
+import { clampBbt, clampSleepMinutes, formatSleepDuration, renderFertilitySheetMarkup, renderSleepSheetMarkup } from './wellness-sheets.js';
+import { buildWrappedSlides, renderWrappedModal } from './lunar-wrapped.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 import { getRatingFeedback } from './wellness-ratings.js';
 import { renderOpeningSplash } from './opening-loader.js';
@@ -35,6 +37,41 @@ let companionHoldTimer = null;
 let companionHoldTriggered = false;
 let companionLookRaf = 0;
 let periodPickerState = null;
+let sleepSheetState = null;
+let fertilitySheetState = null;
+let wrappedSlideIndex = 0;
+let lockedScrollY = null;
+let sheetDragState = null;
+let activeTrendStage = null;
+
+function syncScrollLock(locked) {
+  const docEl = document.documentElement;
+  if (locked) {
+    if (lockedScrollY === null) {
+      lockedScrollY = window.scrollY || window.pageYOffset || 0;
+      docEl.classList.add('sheet-locked');
+      document.body.style.position = 'fixed';
+      document.body.style.left = '0';
+      document.body.style.right = '0';
+      document.body.style.top = `-${lockedScrollY}px`;
+      document.body.style.width = '100%';
+    }
+    return;
+  }
+  if (lockedScrollY !== null) {
+    const restoreY = lockedScrollY;
+    lockedScrollY = null;
+    docEl.classList.remove('sheet-locked');
+    document.body.style.position = '';
+    document.body.style.left = '';
+    document.body.style.right = '';
+    document.body.style.top = '';
+    document.body.style.width = '';
+    window.scrollTo(0, restoreY);
+  } else {
+    docEl.classList.remove('sheet-locked');
+  }
+}
 
 function savedLanguage() {
   try { return localStorage.getItem('lunara-language') === 'id' ? 'id' : 'en'; } catch { return 'en'; }
@@ -118,7 +155,7 @@ function initialState() {
     step: 0, name: '', account: null, mood: '', moods: [], journal: [], symptoms: [], cycles: [], sleep: [], fertility: [],
     habits: [], medications: [], kicks: [], pregnancyChecklist: [], analysis: null, selectedDate: '',
     kickSession: { kicks: 0, startedAt: null, startedMs: null }, locked: savedLocked(),
-    month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', calendarView: 'month', cycleSheetOpen: false, prefsSheetOpen: false, care: { status:'idle', language: savedLanguage() }, careBreathingOpen: false,
+    month: { year: now.getFullYear(), month: now.getMonth() }, calendarLayer: 'all', calendarView: 'month', cycleSheetOpen: false, prefsSheetOpen: false, care: { status:'idle', language: savedLanguage() }, careBreathingOpen: false, cloudAiApproved: false, orbitPreviewPhase: null,
     report: defaultReportRange(dateKey(now)), insights: {}, insightsTab: 'overview', todayWeekDay: '', todayCareEntry: null, reduceMotion: false, partnerShareToken: '', partnerView: null, partnerTokenLoaded: '',
     localInstallation: ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname),
     language: savedLanguage(), theme: savedTheme(), discreet: savedDiscreet(), camouflage: savedCamouflage(),
@@ -327,7 +364,7 @@ function render(focusPage = false) {
       <main id="main" class="workspace" data-screen="${route.name}" tabindex="-1">${content}</main>
       <nav class="mobile-nav" aria-label="Main">${navigation(primaryNav, active, lang)}</nav></div>${renderPreferencesSheet(state, lang)}</div>`;
     document.documentElement.classList.toggle('is-scrolled', window.scrollY > 14);
-    document.documentElement.classList.toggle('sheet-locked', Boolean(state.prefsSheetOpen));
+    syncScrollLock(Boolean(state.prefsSheetOpen || dialog.open));
   }
   if (route.name !== 'wellness') stopBreathing();
   document.documentElement.classList.toggle('reduce-motion', state.reduceMotion);
@@ -486,8 +523,101 @@ function periodModal(start, selectedDate = state.selectedDate, options = {}) {
   delete dialog.dataset.cycleEntry;
   dialog.dataset.sheet = 'period';
   dialog.removeAttribute('data-closing');
-  document.documentElement.classList.add('sheet-locked');
+  syncScrollLock(true);
   renderPeriodSheet();
+  dialog.showModal();
+  modalEnter(dialog, { reduceMotion: state.reduceMotion });
+}
+
+function renderSleepSheet(focusSelector = '') {
+  if (!sleepSheetState) return;
+  const { weekEntry, cycleEntry } = sleepSheetState;
+  dialog.innerHTML = renderSleepSheetMarkup({
+    ...sleepSheetState,
+    today: dateKey(new Date()),
+    lang: languageOf(state),
+  });
+  dialog.dataset.weekEntry = String(Boolean(weekEntry));
+  dialog.dataset.cycleEntry = String(Boolean(cycleEntry));
+  if (focusSelector) dialog.querySelector(focusSelector)?.focus({ preventScroll: true });
+}
+
+function sleepModal(selectedDate) {
+  const today = dateKey(new Date());
+  const date = selectedDate && selectedDate <= today ? selectedDate : today;
+  const routeName = routeFromHash(location.hash).name;
+  const existing = state.sleep.find(entry => entry.date === date);
+  sleepSheetState = {
+    date,
+    minutes: existing ? existing.minutes : 450,
+    quality: existing?.quality ?? 'Restful',
+    weekEntry: Boolean(selectedDate && routeName === 'home'),
+    cycleEntry: Boolean(selectedDate && routeName === 'cycle'),
+  };
+  dialog.dataset.sheet = 'sleep';
+  dialog.removeAttribute('data-closing');
+  syncScrollLock(true);
+  renderSleepSheet();
+  dialog.showModal();
+  modalEnter(dialog, { reduceMotion: state.reduceMotion });
+}
+
+function renderFertilitySheet(focusSelector = '') {
+  if (!fertilitySheetState) return;
+  const { cycleEntry } = fertilitySheetState;
+  dialog.innerHTML = renderFertilitySheetMarkup({
+    ...fertilitySheetState,
+    today: dateKey(new Date()),
+    lang: languageOf(state),
+  });
+  delete dialog.dataset.weekEntry;
+  dialog.dataset.cycleEntry = String(Boolean(cycleEntry));
+  if (focusSelector) dialog.querySelector(focusSelector)?.focus({ preventScroll: true });
+}
+
+function fertilityModal(selectedDate) {
+  const today = dateKey(new Date());
+  const date = selectedDate && selectedDate <= today ? selectedDate : today;
+  const routeName = routeFromHash(location.hash).name;
+  const existing = (state.fertility ?? []).find(entry => entry.date === date);
+  fertilitySheetState = {
+    date,
+    bbt: existing?.bbt ?? null,
+    mucus: existing?.mucus ?? '',
+    lh: existing?.lh ?? '',
+    flow: existing?.flow ?? '',
+    cycleEntry: Boolean(selectedDate && routeName === 'cycle'),
+  };
+  dialog.dataset.sheet = 'fertility';
+  dialog.removeAttribute('data-closing');
+  syncScrollLock(true);
+  renderFertilitySheet();
+  dialog.showModal();
+  modalEnter(dialog, { reduceMotion: state.reduceMotion });
+}
+
+function renderWrappedDialog(focusSelector = '') {
+  const lang = languageOf(state);
+  const slides = buildWrappedSlides(state, lang);
+  if (!slides.length) {
+    closeDialogAnimated(dialog);
+    return;
+  }
+  wrappedSlideIndex = Math.max(0, Math.min(slides.length - 1, wrappedSlideIndex));
+  dialog.innerHTML = renderWrappedModal(image, state, wrappedSlideIndex, lang);
+  if (focusSelector) dialog.querySelector(focusSelector)?.focus({ preventScroll: true });
+}
+
+function openWrappedModal(slideIndex = 0) {
+  const lang = languageOf(state);
+  if (!buildWrappedSlides(state, lang).length) return;
+  wrappedSlideIndex = slideIndex;
+  delete dialog.dataset.weekEntry;
+  delete dialog.dataset.cycleEntry;
+  dialog.dataset.sheet = 'wrapped';
+  dialog.removeAttribute('data-closing');
+  syncScrollLock(true);
+  renderWrappedDialog();
   dialog.showModal();
   modalEnter(dialog, { reduceMotion: state.reduceMotion });
 }
@@ -503,38 +633,6 @@ function symptomModal(selectedDate) {
   const quick = routeName === 'home';
   modal(t('Log a symptom', languageOf(state)), symptomForm({ today:dateKey(new Date()), time, quick, selectedDate, lang: languageOf(state) }), 'editorial/today-symptoms');
   dialog.dataset.weekEntry = String(Boolean(selectedDate && routeName === 'home'));
-  dialog.dataset.cycleEntry = String(Boolean(selectedDate && routeName === 'cycle'));
-}
-
-function sleepModal(selectedDate) {
-  const today = dateKey(new Date());
-  const date = selectedDate && selectedDate <= today ? selectedDate : today;
-  const routeName = routeFromHash(location.hash).name;
-  const existing = state.sleep.find(entry => entry.date === date);
-  modal('Log sleep', `<form data-form="sleep" class="form-stack">
-    ${field('Date', 'date', 'date', `value="${date}" max="${today}" required`)}
-    <div class="form-columns">${field('Hours', 'hours', 'number', `min="0" max="24" value="${existing ? Math.floor(existing.minutes / 60) : ''}" required`)}
-    ${field('Minutes', 'minutes', 'number', `min="0" max="59" value="${existing ? existing.minutes % 60 : '0'}" required`)}</div>
-    <label class="field"><span>Sleep quality</span><select name="quality" required>${['Restful','Mixed','Poor'].map(quality => `<option ${existing?.quality === quality ? 'selected' : ''}>${quality}</option>`).join('')}</select></label>
-    <button class="action primary" type="submit">Save sleep</button></form>`, 'editorial/today-sleep');
-  dialog.dataset.weekEntry = String(Boolean(selectedDate && routeName === 'home'));
-  dialog.dataset.cycleEntry = String(Boolean(selectedDate && routeName === 'cycle'));
-}
-
-function fertilityModal(selectedDate) {
-  const today = dateKey(new Date());
-  const date = selectedDate && selectedDate <= today ? selectedDate : today;
-  const routeName = routeFromHash(location.hash).name;
-  const existing = (state.fertility ?? []).find(entry => entry.date === date);
-  modal('Log body signals', `<form data-form="fertility" class="form-stack">
-    ${field('Date', 'date', 'date', `value="${date}" max="${today}" required`)}
-    ${field('Basal body temperature (°C, optional)', 'bbt', 'number', `step="0.01" min="34" max="42" value="${existing?.bbt ?? ''}" placeholder="e.g. 36.45"`)}
-    <div class="form-columns">
-      <label class="field"><span>Cervical mucus</span><select name="mucus"><option value="">Not logged</option>${mucusTypes.map(item => `<option ${existing?.mucus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
-      <label class="field"><span>LH ovulation test</span><select name="lh"><option value="">Not logged</option>${lhLevels.map(item => `<option ${existing?.lh === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
-    </div>
-    <label class="field"><span>Flow intensity</span><select name="flow"><option value="">Not logged</option>${flowLevels.map(item => `<option ${existing?.flow === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label>
-    <button class="action primary" type="submit">Save body signals</button></form>`, 'editorial/today-fertility');
   dialog.dataset.cycleEntry = String(Boolean(selectedDate && routeName === 'cycle'));
 }
 
@@ -756,6 +854,19 @@ const actions = {
     playMotion(activePill, [{ transform: 'scale(.94)' }, { transform: 'scale(1.05)', offset: 0.5 }, { transform: 'scale(1)' }], 220);
     fadeThrough(document.querySelector('.calendar-grid'), { duration: 170, reduceMotion: state.reduceMotion });
   },
+  'preview-orbit-phase': control => {
+    const nextPhase = control.dataset.orbitPhase;
+    if (!['menstrual', 'follicular', 'fertile', 'luteal'].includes(nextPhase)) return;
+    state.orbitPreviewPhase = state.orbitPreviewPhase === nextPhase ? null : nextPhase;
+    triggerHaptic(6);
+    render();
+    document.querySelector(`[data-action="preview-orbit-phase"][data-orbit-phase="${nextPhase}"]`)?.focus({ preventScroll: true });
+    fadeThrough(document.querySelector('.cycle-glance .cycle-hero-split'), { duration: 180, reduceMotion: state.reduceMotion });
+  },
+  'open-wrapped': () => {
+    triggerHaptic(8);
+    openWrappedModal(0);
+  },
   'tap-phase-spirit': control => {
     playMotion(control, [
       { transform: 'scale(1)' },
@@ -955,7 +1066,7 @@ const actions = {
     await api('import/health', { entries });
     state.importPreview = null;
     render();
-    notify(`Imported ${entries.length} entries.`);
+    notify(languageOf(state) === 'id' ? `${entries.length} entri berhasil diimpor.` : `Imported ${entries.length} entries.`);
   },
   'cancel-import': () => {
     state.importPreview = null;
@@ -1457,11 +1568,167 @@ dialog.addEventListener('cancel', event => {
 
 dialog.addEventListener('close', () => {
   delete dialog.dataset.sheet;
+  dialog.style.transform = '';
   periodPickerState = null;
-  document.documentElement.classList.toggle('sheet-locked', Boolean(state.prefsSheetOpen));
+  sleepSheetState = null;
+  fertilitySheetState = null;
+  syncScrollLock(Boolean(state.prefsSheetOpen));
+});
+
+dialog.addEventListener('input', event => {
+  if (dialog.dataset.sheet === 'sleep' && sleepSheetState && event.target.matches('[data-sleep-slider]')) {
+    const mins = clampSleepMinutes(event.target.value);
+    sleepSheetState.minutes = mins;
+    const form = event.target.form;
+    if (form) {
+      form.elements.hours.value = String(Math.floor(mins / 60));
+      form.elements.minutes.value = String(mins % 60);
+    }
+    const readout = dialog.querySelector('[data-sleep-readout]');
+    if (readout) readout.textContent = formatSleepDuration(mins, languageOf(state));
+    for (const chip of dialog.querySelectorAll('[data-sleep-preset]')) {
+      chip.setAttribute('aria-pressed', String(Number(chip.dataset.sleepPreset) === mins));
+    }
+    return;
+  }
+  if (dialog.dataset.sheet === 'fertility' && fertilitySheetState && event.target.matches('[data-fert-bbt-slider]')) {
+    const temp = clampBbt(event.target.value);
+    fertilitySheetState.bbt = temp;
+    const form = event.target.form;
+    if (form && temp != null) form.elements.bbt.value = temp.toFixed(2);
+    const readout = dialog.querySelector('[data-fert-bbt-readout]');
+    if (readout && temp != null) readout.textContent = `${temp.toFixed(2)} °C`;
+  }
+});
+
+dialog.addEventListener('keydown', event => {
+  if (dialog.dataset.sheet !== 'wrapped') return;
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    wrappedSlideIndex++;
+    renderWrappedDialog('[data-wrapped-nav="1"]');
+  } else if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    wrappedSlideIndex--;
+    renderWrappedDialog('[data-wrapped-nav="-1"]');
+  }
 });
 
 dialog.addEventListener('click', event => {
+  if (dialog.dataset.sheet === 'wrapped') {
+    const linkEl = event.target.closest('a[href]');
+    if (linkEl) {
+      closeDialogAnimated(dialog);
+      return;
+    }
+    const nav = event.target.closest('[data-wrapped-nav]');
+    if (nav && !nav.disabled) {
+      wrappedSlideIndex += Number(nav.dataset.wrappedNav);
+      triggerHaptic(6);
+      renderWrappedDialog(`[data-wrapped-nav="${nav.dataset.wrappedNav}"]`);
+      return;
+    }
+    const gotoBtn = event.target.closest('[data-wrapped-goto]');
+    if (gotoBtn) {
+      wrappedSlideIndex = Number(gotoBtn.dataset.wrappedGoto);
+      triggerHaptic(6);
+      renderWrappedDialog(`[data-wrapped-goto="${wrappedSlideIndex}"]`);
+      return;
+    }
+  }
+
+  if (dialog.dataset.sheet === 'sleep' && sleepSheetState) {
+    const dateChip = event.target.closest('[data-sleep-date]');
+    if (dateChip) {
+      const picked = dateChip.dataset.sleepDate;
+      const existing = state.sleep.find(entry => entry.date === picked);
+      sleepSheetState.date = picked;
+      sleepSheetState.minutes = existing ? existing.minutes : 450;
+      sleepSheetState.quality = existing?.quality ?? 'Restful';
+      triggerHaptic(6);
+      renderSleepSheet(`[data-sleep-date="${picked}"]`);
+      return;
+    }
+    const stepBtn = event.target.closest('[data-sleep-step]');
+    if (stepBtn) {
+      const delta = Number(stepBtn.dataset.sleepStep);
+      sleepSheetState.minutes = clampSleepMinutes((sleepSheetState.minutes ?? 450) + delta);
+      triggerHaptic(6);
+      renderSleepSheet(`[data-sleep-step="${delta}"]`);
+      return;
+    }
+    const presetBtn = event.target.closest('[data-sleep-preset]');
+    if (presetBtn) {
+      const val = Number(presetBtn.dataset.sleepPreset);
+      sleepSheetState.minutes = clampSleepMinutes(val);
+      triggerHaptic(6);
+      renderSleepSheet(`[data-sleep-preset="${val}"]`);
+      return;
+    }
+    const qualBtn = event.target.closest('[data-sleep-quality]');
+    if (qualBtn) {
+      sleepSheetState.quality = qualBtn.dataset.sleepQuality;
+      triggerHaptic(6);
+      renderSleepSheet(`[data-sleep-quality="${sleepSheetState.quality}"]`);
+      return;
+    }
+  }
+
+  if (dialog.dataset.sheet === 'fertility' && fertilitySheetState) {
+    const dateChip = event.target.closest('[data-fert-date]');
+    if (dateChip) {
+      const picked = dateChip.dataset.fertDate;
+      const existing = (state.fertility ?? []).find(entry => entry.date === picked);
+      fertilitySheetState.date = picked;
+      fertilitySheetState.bbt = existing?.bbt ?? null;
+      fertilitySheetState.mucus = existing?.mucus ?? '';
+      fertilitySheetState.lh = existing?.lh ?? '';
+      fertilitySheetState.flow = existing?.flow ?? '';
+      triggerHaptic(6);
+      renderFertilitySheet(`[data-fert-date="${picked}"]`);
+      return;
+    }
+    const bbtStep = event.target.closest('[data-fert-bbt-step]');
+    if (bbtStep) {
+      const delta = Number(bbtStep.dataset.fertBbtStep);
+      const base = fertilitySheetState.bbt ?? 36.5;
+      fertilitySheetState.bbt = clampBbt(base + delta);
+      triggerHaptic(6);
+      renderFertilitySheet(`[data-fert-bbt-step="${bbtStep.dataset.fertBbtStep}"]`);
+      return;
+    }
+    if (event.target.closest('[data-fert-bbt-clear]')) {
+      fertilitySheetState.bbt = null;
+      triggerHaptic(6);
+      renderFertilitySheet('[data-fert-bbt-step="0.05"]');
+      return;
+    }
+    const flowBtn = event.target.closest('[data-fert-flow]');
+    if (flowBtn) {
+      const val = flowBtn.dataset.fertFlow;
+      fertilitySheetState.flow = fertilitySheetState.flow === val ? '' : val;
+      triggerHaptic(6);
+      renderFertilitySheet(`[data-fert-flow="${val}"]`);
+      return;
+    }
+    const lhBtn = event.target.closest('[data-fert-lh]');
+    if (lhBtn) {
+      const val = lhBtn.dataset.fertLh;
+      fertilitySheetState.lh = fertilitySheetState.lh === val ? '' : val;
+      triggerHaptic(6);
+      renderFertilitySheet(`[data-fert-lh="${val}"]`);
+      return;
+    }
+    const mucusBtn = event.target.closest('[data-fert-mucus]');
+    if (mucusBtn) {
+      const val = mucusBtn.dataset.fertMucus;
+      fertilitySheetState.mucus = fertilitySheetState.mucus === val ? '' : val;
+      triggerHaptic(6);
+      renderFertilitySheet(`[data-fert-mucus="${val}"]`);
+      return;
+    }
+  }
+
   if (!periodPickerState || dialog.dataset.sheet !== 'period') return;
   const today = dateKey(new Date());
   const dayBtn = event.target.closest('[data-period-day]');
@@ -1699,7 +1966,7 @@ const submit = {
   async sleep(data) {
     await api('sleep', { date: data.get('date'), minutes: Number(data.get('hours')) * 60 + Number(data.get('minutes')), quality: data.get('quality') });
     if (dialog.dataset.cycleEntry === 'true') state.selectedDate = data.get('date');
-    closeAndUpdate('sleep-dialog', 'Sleep saved.', selectSavedWeekDay(data.get('date'), 'sleep'));
+    closeAndUpdate('sleep-dialog', t('Sleep saved.', languageOf(state)), selectSavedWeekDay(data.get('date'), 'sleep'));
   },
   async fertility(data) {
     await api('fertility', {
@@ -1710,7 +1977,7 @@ const submit = {
       flow: data.get('flow') || null,
     });
     if (dialog.dataset.cycleEntry === 'true') state.selectedDate = data.get('date');
-    closeAndUpdate('fertility-dialog', 'Body signals saved.');
+    closeAndUpdate('fertility-dialog', t('Body signals saved.', languageOf(state)));
   },
   async care(data, form) {
     const care = state.care;
@@ -1733,11 +2000,13 @@ const submit = {
     reveal(pending, { y:6, duration:200 });
     pending.scrollIntoView({ block:'nearest' });
     try {
+      const allowCloud = data.has('cloudConsent');
+      state.cloudAiApproved = allowCloud;
       const beat = motionAllowed() ? new Promise(resolve => setTimeout(resolve, 650)) : Promise.resolve();
       const [payload] = await Promise.all([
         api('companion', {
           id:submissionId(form), revision:care.revision, question,
-          language:data.get('language'), includeHistory:data.has('history'),
+          language:data.get('language'), includeHistory:data.has('history'), allowCloud,
         }),
         beat,
       ]);
@@ -1755,6 +2024,7 @@ const submit = {
           composer.elements.question.value = question;
           composer.elements.language.value = data.get('language');
           composer.elements.history.checked = data.has('history');
+          if (composer.elements.cloudConsent) composer.elements.cloudConsent.checked = data.has('cloudConsent');
           document.querySelector('[data-care-pending]').hidden = true;
           const greeting = document.querySelector('[data-care-empty]');
           if (greeting) greeting.hidden = false;
@@ -2165,11 +2435,84 @@ function updateTrendTooltip(point) {
   for (const btn of card.querySelectorAll('[data-trend-point]')) {
     btn.setAttribute('aria-pressed', String(btn === point));
   }
+  const scrubLine = card.querySelector('[data-trend-scrub-line]');
+  if (scrubLine && point.dataset.x) {
+    scrubLine.setAttribute('x1', point.dataset.x);
+    scrubLine.setAttribute('x2', point.dataset.x);
+  }
   const lang = languageOf(state);
   const { date, mood, energy, stress } = point.dataset;
   const parts = [date, mood, energy ? `${t('Energy', lang)} ${energy}/5` : '', stress ? `${t('Stress', lang)} ${stress}/5` : ''].filter(Boolean);
   tip.textContent = parts.join(' · ');
 }
+
+function scrubTrendToPointer(stage, clientX) {
+  const rect = stage.getBoundingClientRect();
+  if (!rect.width) return;
+  const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * 100;
+  let nearest = null;
+  let bestDist = Infinity;
+  for (const btn of stage.querySelectorAll('[data-trend-point]')) {
+    const leftPct = parseFloat(btn.style.left || '0');
+    const dist = Math.abs(leftPct - pct);
+    if (dist < bestDist) {
+      bestDist = dist;
+      nearest = btn;
+    }
+  }
+  if (nearest && nearest.getAttribute('aria-pressed') !== 'true') {
+    updateTrendTooltip(nearest);
+    triggerHaptic(4);
+  }
+}
+
+document.addEventListener('pointerdown', event => {
+  const trendStage = event.target?.closest?.('[data-trend-stage]');
+  if (trendStage) {
+    activeTrendStage = trendStage;
+    scrubTrendToPointer(trendStage, event.clientX);
+    return;
+  }
+  const dragHandle = event.target?.closest?.('.period-sheet-handle, .period-sheet-head, .prefs-handle, .prefs-sheet-head');
+  if (!dragHandle) return;
+  const targetSheet = dragHandle.closest('dialog[data-sheet], .prefs-sheet');
+  if (!targetSheet) return;
+  sheetDragState = { sheet: targetSheet, startY: event.clientY, dy: 0 };
+});
+
+document.addEventListener('pointermove', event => {
+  if (activeTrendStage) {
+    scrubTrendToPointer(activeTrendStage, event.clientX);
+    return;
+  }
+  if (sheetDragState) {
+    const dy = Math.max(0, event.clientY - sheetDragState.startY);
+    sheetDragState.dy = dy;
+    sheetDragState.sheet.style.transition = 'none';
+    sheetDragState.sheet.style.transform = `translateY(${dy}px)`;
+  }
+});
+
+function finishGestures() {
+  activeTrendStage = null;
+  if (!sheetDragState) return;
+  const { sheet, dy } = sheetDragState;
+  sheetDragState = null;
+  sheet.style.transition = '';
+  if (dy >= 72) {
+    sheet.style.transform = '';
+    if (sheet === dialog && dialog.open && !pendingWrite) closeDialogAnimated(dialog);
+    else if (sheet.classList.contains('prefs-sheet') && state.prefsSheetOpen) {
+      state.prefsSheetOpen = false;
+      render();
+      document.querySelector('[data-action="toggle-preferences-sheet"]')?.focus({ preventScroll: true });
+    }
+    return;
+  }
+  sheet.style.transform = '';
+}
+document.addEventListener('pointerup', finishGestures);
+document.addEventListener('pointercancel', finishGestures);
 
 document.addEventListener('pointerenter', event => {
   const pt = event.target?.closest?.('[data-trend-point]');

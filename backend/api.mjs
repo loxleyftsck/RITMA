@@ -254,6 +254,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       pregnancyStart: records.user.pregnancyStart,
       hormonalNoBleed: records.user.hormonalNoBleed,
       irregularMode: records.user.irregularMode,
+      declaredCycleLength: records.user.cycleLength ?? null,
     };
     return { ...records, analysis:user.consent_at ? analyzeHistory(analysisInput, localDay()) : null };
   }
@@ -292,7 +293,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
 
   function thread(userId) {
     const turns = recentTurns.all(userId).reverse().map(row => ({ ...row, reply: JSON.parse(row.reply), historyUsed: Boolean(row.historyUsed) }));
-    return { revision: revisionFor(userId), turns, modelConfigured: Boolean(routeTopic) };
+    return { revision: revisionFor(userId), turns, modelConfigured: Boolean(routeTopic), aiProvider: routeTopic?.provider ?? null };
   }
 
   function ensureRevision(userId, revision) {
@@ -305,6 +306,7 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
     const question = text(body.question, 'Question', 1, 1200);
     const language = fromList(body.language, ['en','id'], 'reply language');
     if (body.includeHistory !== undefined) validate(typeof body.includeHistory === 'boolean', 'Choose whether to include your history.');
+    if (body.allowCloud !== undefined) validate(typeof body.allowCloud === 'boolean', 'Invalid AI provider consent.');
     ensureRevision(user.id, body.revision);
     if (existingTurn.get(user.id, id)) return thread(user.id);
     const safetyReply = careSafetyReply(question, language);
@@ -326,10 +328,17 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       }
     };
     const answer = await answerCare({
-      question, language, includeHistory: body.includeHistory === true, previousTopic, routeTopic, safetyReply,
+      question, language, includeHistory: body.includeHistory === true, allowCloud: body.allowCloud === true, previousTopic, routeTopic, safetyReply,
       readHistory: () => {
         checkConsent();
-        return analyzeHistory(trackingRecords(user.id), localDay());
+        return analyzeHistory({
+          ...trackingRecords(user.id),
+          goalMode: user.perimenopause_mode ? 'perimenopause' : (user.goal_mode ?? 'cycle'),
+          pregnancyStart: user.pregnancy_start ?? null,
+          hormonalNoBleed: Boolean(user.hormonal_no_bleed),
+          irregularMode: Boolean(user.irregular_mode),
+          declaredCycleLength: user.cycle_length ?? null,
+        }, localDay());
       },
     });
     checkConsent();
@@ -522,20 +531,29 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
       const today = localDay();
       const sleepInsert = db.prepare('INSERT INTO sleep_logs VALUES(?,?,?,?) ON CONFLICT(user_id,date) DO UPDATE SET minutes=excluded.minutes,quality=excluded.quality');
       const bbtInsert = db.prepare('INSERT INTO fertility_logs(user_id,date,bbt,mucus,lh,flow) VALUES(?,?,?,NULL,NULL,NULL) ON CONFLICT(user_id,date) DO UPDATE SET bbt=excluded.bbt');
+      const periodInsert = db.prepare('INSERT INTO cycles(user_id,start_date,end_date,source) VALUES(?,?,?,?) ON CONFLICT(user_id,start_date) DO UPDATE SET end_date=excluded.end_date,source=excluded.source');
       transaction(db, () => {
         for (const item of body.entries) {
           validate(item && typeof item === 'object', 'Each entry must be an object.');
-          const day = date(item.date, today);
-          if (item.type === 'sleep') {
-            const minutes = number(item.minutes, 'Sleep duration in minutes', 0, 1440);
-            const quality = fromList(item.quality ?? 'Mixed', ['Restful', 'Mixed', 'Poor'], 'sleep quality');
-            sleepInsert.run(user.id, day, minutes, quality);
-          } else if (item.type === 'bbt') {
-            const value = Number(item.bbt);
-            validate(Number.isFinite(value) && value >= 34 && value <= 42, 'Basal body temperature must be between 34.0 and 42.0 °C.');
-            bbtInsert.run(user.id, day, Math.round(value * 100) / 100);
+          if (item.type === 'period') {
+            const start = date(item.start ?? item.date, today);
+            const hasEnd = item.end !== undefined && item.end !== null && item.end !== '';
+            const end = hasEnd ? date(item.end, today) : start;
+            if (hasEnd) validate(end >= start, 'Period end date cannot be before start date.');
+            periodInsert.run(user.id, start, end, hasEnd ? 'range' : 'start-only');
           } else {
-            throw new ClientError(400, 'Supported import types are sleep and bbt.');
+            const day = date(item.date, today);
+            if (item.type === 'sleep') {
+              const minutes = number(item.minutes, 'Sleep duration in minutes', 0, 1440);
+              const quality = fromList(item.quality ?? 'Mixed', ['Restful', 'Mixed', 'Poor'], 'sleep quality');
+              sleepInsert.run(user.id, day, minutes, quality);
+            } else if (item.type === 'bbt') {
+              const value = Number(item.bbt);
+              validate(Number.isFinite(value) && value >= 34 && value <= 42, 'Basal body temperature must be between 34.0 and 42.0 °C.');
+              bbtInsert.run(user.id, day, Math.round(value * 100) / 100);
+            } else {
+              throw new ClientError(400, 'Supported import types are period, sleep, and bbt.');
+            }
           }
         }
       });
@@ -650,12 +668,12 @@ export function createApi(db, routeTopic = null, { origin, clock = Date.now } = 
         limit(response, 'partner-view:' + request.socket.remoteAddress, 30);
         const raw = new URL(request.url, 'http://localhost').searchParams.get('token') ?? '';
         validate(/^[A-Za-z0-9_-]{32,64}$/.test(raw), 'Invalid partner share link.');
-        const row = db.prepare(`SELECT u.id, u.name, u.goal_mode, u.perimenopause_mode, u.irregular_mode, u.pregnancy_start, u.consent_at, p.created_at
+        const row = db.prepare(`SELECT u.id, u.name, u.goal_mode, u.perimenopause_mode, u.irregular_mode, u.pregnancy_start, u.cycle_length, u.consent_at, p.created_at
           FROM partner_shares p JOIN users u ON p.user_id=u.id WHERE p.token=?`).get(sha(raw));
         if (!row || !row.consent_at) throw new ClientError(404, 'Partner summary is unavailable or has been revoked.');
         const goalMode = row.perimenopause_mode ? 'perimenopause' : (row.goal_mode ?? 'cycle');
         const records = trackingRecords(row.id);
-        const analysis = analyzeHistory({ cycles: records.cycles, goalMode, pregnancyStart: row.pregnancy_start ?? null, irregularMode: Boolean(row.irregular_mode) }, localDay());
+        const analysis = analyzeHistory({ cycles: records.cycles, goalMode, pregnancyStart: row.pregnancy_start ?? null, irregularMode: Boolean(row.irregular_mode), declaredCycleLength: row.cycle_length ?? null }, localDay());
         reply(response, 200, {
           name: row.name,
           sharedAt: row.created_at,

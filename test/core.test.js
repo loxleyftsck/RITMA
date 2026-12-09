@@ -196,17 +196,23 @@ test('perimenopause, pregnancy checklist, UI language, and health import respect
 
     const imported = await post('import/health', {
       entries: [
+        { type: 'period', start: '2024-02-01', end: '2024-02-05' },
+        { type: 'period', start: '2024-01-01' },
         { type: 'sleep', date: day, minutes: 420, quality: 'Restful' },
         { type: 'bbt', date: day, bbt: 36.6 },
       ],
     });
     assert.equal(imported.status, 200);
+    assert.ok(imported.json.cycles.some(c => c.start === '2024-02-01' && c.end === '2024-02-05' && c.source === 'range'));
+    assert.ok(imported.json.cycles.some(c => c.start === '2024-01-01' && c.source === 'start-only'));
     assert.equal(imported.json.sleep[0].minutes, 420);
     assert.equal(imported.json.fertility[0].bbt, 36.6);
+    assert.equal((await post('import/health', { entries: [{ type: 'period', start: '2024-02-05', end: '2024-02-01' }] })).status, 400);
     assert.equal((await post('import/health', { entries: [{ type: 'steps', date: day, value: 5000 }] })).status, 400);
 
     const peer = await server.call('register', { body: { ...registration, email: 'peer-p13@example.test' } });
     const peerSession = await server.call('session', { session: peer });
+    assert.deepEqual(peerSession.json.cycles, []);
     assert.deepEqual(peerSession.json.pregnancyChecklist, []);
     assert.deepEqual(peerSession.json.sleep, []);
     assert.deepEqual(peerSession.json.fertility, []);

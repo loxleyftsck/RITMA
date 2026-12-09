@@ -7,6 +7,12 @@ export const articles = [
       ['Start dates and durations', 'A cycle interval is counted from the first day of one period to the first day of the next. Period duration is the number of bleeding days. Keep both dates if you want to compare timing and duration over several months.'],
       ['Use your own history', 'Cycle timing can vary. In LUNARA, the solid calendar markers show entries you saved, and dashed markers show the estimated start window when available. Estimation is for general planning. Calendar dates alone leave ovulation uncertain.'],
     ],
+    titleId:'Memahami bahasa siklus haid',
+    summaryId:'Pahami arti hari pertama haid, rentang siklus, dan jendela perkiraan.',
+    sectionsId:[
+      ['Tanggal mulai dan durasi', 'Rentang siklus dihitung dari hari pertama satu haid ke hari pertama haid berikutnya. Durasi haid adalah jumlah hari perdarahan. Catat keduanya jika ingin membandingkan ritme beberapa bulan.'],
+      ['Gunakan riwayat Anda sendiri', 'Waktu siklus dapat bervariasi. Di LUNARA, tanda padat menunjukkan catatan asli Anda, sedangkan garis putus-putus menunjukkan perkiraan bila data mencukupi. Perkiraan hanya untuk perencanaan umum.'],
+    ],
     sources:[['Office on Women’s Health · Your menstrual cycle','https://womenshealth.gov/menstrual-cycle/your-menstrual-cycle'],['BMJ · Timing of the fertile window','https://www.bmj.com/content/321/7271/1259']],
   },
   {
@@ -16,6 +22,12 @@ export const articles = [
     sections:[
       ['Hormones change over time', 'Estrogen and progesterone levels shift during the menstrual cycle. These shifts help regulate changes in the uterine lining. A surge in luteinizing hormone can trigger the release of an egg.'],
       ['Timing differs between cycles', 'Ovulation can happen at different times and may not happen in a given cycle. A date in a calendar cannot confirm whether it occurred. If you have a concern about hormones or fertility, a clinician can help decide what information is useful.'],
+    ],
+    titleId:'Bagaimana hormon berubah sepanjang siklus',
+    summaryId:'Pengenalan estrogen, progesteron, dan proses ovulasi secara ringan.',
+    sectionsId:[
+      ['Hormon berubah seiring waktu', 'Kadar estrogen dan progesteron naik turun sepanjang siklus untuk mempersiapkan lapisan rahim. Lonjakan hormon LH dapat memicu pelepasan sel telur.'],
+      ['Waktu berbeda antar siklus', 'Ovulasi bisa bergeser atau tidak terjadi pada siklus tertentu. Tanggal kalender saja tidak dapat memastikan ovulasi terjadi; konsultasikan dengan dokter bila ada keluhan hormonal.'],
     ],
     sources:[['Office on Women’s Health · Your menstrual cycle','https://womenshealth.gov/menstrual-cycle/your-menstrual-cycle'],['BMJ · Timing of the fertile window','https://www.bmj.com/content/321/7271/1259']],
   },
@@ -129,13 +141,90 @@ export const articles = [
     ],
     sources:[['Office on Women’s Health · Menopause basics','https://womenshealth.gov/menopause/menopause-basics'],['NIA · What is menopause?','https://www.nia.nih.gov/health/menopause/what-menopause']],
   },
+  {
+    id:'pcos-and-irregular-cycles', category:'Cycle basics', image:'cycle/follicular',
+    title:'Irregular cycles & PCOS awareness',
+    summary:'Why intervals stretch or vary, what patterns to note, and when to seek evaluation.',
+    titleId:'Siklus tidak teratur & mengenal PCOS',
+    summaryId:'Mengapa jarak haid bisa memanjang atau berubah, catatan apa yang berguna, dan kapan periksa ke dokter.',
+    sections:[
+      ['Understanding cycle variation', 'Adult menstrual cycles typically span 21 to 35 days, though stress, illness, thyroid shifts, or polycystic ovary syndrome (PCOS) can lengthen or skip intervals. Tracking start dates and associated symptoms over several months gives clinicians concrete context.'],
+      ['Supportive tracking without guesswork', 'When cycles vary widely, fixed countdown dates can feel unhelpful. Enabling Irregular / PCOS mode in LUNARA hides estimates so you can follow sleep, mood, acne, and bleeding patterns calmly and share an accurate Health Report with your doctor.'],
+    ],
+    sectionsId:[
+      ['Memahami variasi panjang siklus', 'Siklus dewasa umumnya berkisar 21–35 hari, tetapi stres, perubahan tiroid, atau sindrom ovarium polikistik (PCOS) dapat membuat haid jarang datang atau tidak menentu. Mencatat tanggal mulai dan gejala selama beberapa bulan membantu dokter melihat pola nyata Anda.'],
+      ['Pelacakan suportif tanpa tebakan kaku', 'Saat siklus sangat bervariasi, hitung mundur tanggal sering terasa kurang relevan. Mengaktifkan mode Siklus Tidak Teratur / PCOS di LUNARA menyembunyikan estimasi agar Anda tetap tenang memantau tidur, mood, jerawat, dan membawa Laporan Kesehatan saat konsultasi.'],
+    ],
+    sources:[['ACOG · Polycystic ovary syndrome (PCOS)','https://www.acog.org/womens-health/faqs/polycystic-ovary-syndrome-pcos'],['Office on Women’s Health · Polycystic ovary syndrome','https://womenshealth.gov/a-z-topics/polycystic-ovary-syndrome']],
+  },
+  {
+    id:'iron-and-period-nutrition', category:'Nutrition', image:'wellness/self-care',
+    title:'Iron, anemia & nutrition during menstruation',
+    summary:'Replenishing iron-rich Indonesian staples and spotting signs of low energy during heavy bleeding.',
+    titleId:'Zat besi, anemia & nutrisi saat menstruasi',
+    summaryId:'Memenuhi kebutuhan zat besi dengan pangan lokal serta mengenali tanda tubuh mudah lemas saat haid.',
+    sections:[
+      ['Why iron matters during bleeding', 'Monthly blood loss increases iron needs. Consistently heavy bleeding can deplete iron stores and contribute to fatigue, dizziness, pale skin, or shortness of breath on light exertion.'],
+      ['Practical local meal pairings', 'Combine iron sources such as red meat, chicken liver, fish, spinach, or tempeh with vitamin C foods like oranges, guava, or tomatoes to support absorption, and avoid tea or coffee directly with iron-rich meals. Speak with a healthcare worker about blood checks or iron supplementation if fatigue persists.'],
+    ],
+    sectionsId:[
+      ['Mengapa zat besi penting saat haid', 'Perdarahan haid rutin meningkatkan kebutuhan zat besi. Haid yang deras dapat menurunkan cadangan zat besi hingga memicu anemia dengan keluhan lelah berat, pusing berkunang-kunang, atau wajah pucat.'],
+      ['Paduan makanan lokal sehari-hari', 'Padukan sumber zat besi seperti ikan, hati ayam, daging tanpa lemak, bayam, atau tempe dengan vitamin C dari jeruk, jambu biji, atau tomat agar penyerapannya lebih baik, serta beri jeda minum teh/kopi saat makan. Konsultasikan ke fasilitas kesehatan untuk cek Hb bila keluhan menetap.'],
+    ],
+    sources:[['Kementerian Kesehatan RI · Cegah anemia remaja & wanita','https://ayosehat.kemkes.go.id/kenali-anemia-dan-cara-pencegahannya'],['WHO · Anaemia fact sheet','https://www.who.int/news-room/fact-sheets/detail/anaemia']],
+  },
+  {
+    id:'heavy-pain-and-endometriosis', category:'Reproductive health', image:'wellness/education',
+    title:'Severe period pain & when to ask about endometriosis',
+    summary:'Distinguishing everyday cramps from pain that disrupts school, work, or daily routines.',
+    titleId:'Nyeri haid berat & kapan curiga endometriosis',
+    summaryId:'Membedakan kram ringan biasa dengan nyeri panggul berat yang mengganggu aktivitas dan perlu evaluasi dokter.',
+    sections:[
+      ['Mild discomfort vs disruptive pain', 'Mild lower-abdominal cramping on the first day or two of bleeding is common. Pain that causes missed work or school, does not ease with usual comfort steps, or worsens over time deserves clinical attention—conditions like endometriosis can go unrecognized for years.'],
+      ['Bringing clear evidence to a consultation', 'Note the days pain starts, severity (Mild, Moderate, Severe), pain outside bleeding days, and any heavy flow or digestive changes. Sharing a multi-month timeline helps your OB-GYN evaluate options sooner.'],
+    ],
+    sectionsId:[
+      ['Kram ringan vs nyeri yang mengganggu', 'Kram perut ringan di 1–2 hari awal haid cukup wajar. Namun, nyeri hebat yang membuat Anda tidak bisa bekerja atau beraktivitas, terus memburuk, atau muncul di luar masa haid perlu diperiksa—kondisi seperti endometriosis sering terlambat dikenali.'],
+      ['Membawa catatan terstruktur ke dokter', 'Catat kapan nyeri mulai, tingkat keparahannya (Ringan, Sedang, Berat), serta gejala penyerta seperti nyeri panggul atau perubahan pencernaan agar dokter spesialis kandungan dapat mengevaluasi lebih cepat.'],
+    ],
+    sources:[['ACOG · Dysmenorrhea: painful periods','https://www.acog.org/womens-health/faqs/dysmenorrhea-painful-periods'],['WHO · Endometriosis fact sheet','https://www.who.int/news-room/fact-sheets/detail/endometriosis']],
+  },
+  {
+    id:'cycles-after-contraception', category:'Hormones', image:'editorial/wellness-atmosphere',
+    title:'Understanding your cycle after hormonal contraception',
+    summary:'What shifts to expect when pausing pills, injections, or implants, and how to log fairly.',
+    titleId:'Memahami siklus setelah menghentikan KB hormonal',
+    summaryId:'Perubahan wajar setelah berhenti pil, suntik, atau implan KB serta cara mencatatnya tanpa bingung.',
+    sections:[
+      ['Withdrawal bleeds vs natural ovulatory cycles', 'While on combined pills or hormonal injections, scheduled or irregular bleeding reflects hormone dosing rather than a natural ovulatory cycle. After stopping hormonal contraception—especially injectable methods—it can take several months for ovulation and steady intervals to return.'],
+      ['Keeping tracking realistic during transition', 'Toggle off hormonal no-bleed mode once natural bleeding resumes, and consider Irregular mode until three consistent intervals appear. Seek medical review if natural periods have not returned after three months without contraception (or longer following progestin injections) unless pregnant.'],
+    ],
+    sectionsId:[
+      ['Perdarahan hormon vs siklus alami', 'Saat menggunakan pil kombinasi atau KB suntik, perdarahan yang muncul dipengaruhi kadar hormon obat, bukan siklus ovulasi alami. Setelah berhenti—terutama KB suntik 3 bulan—tubuh bisa butuh beberapa bulan hingga ovulasi dan jarak haid kembali teratur.'],
+      ['Mencatat secara realistis saat transisi', 'Matikan mode tanpa perdarahan hormonal saat haid alami kembali, atau gunakan mode Tidak Teratur sementara hingga terbentuk minimal tiga siklus yang stabil. Periksakan ke tenaga kesehatan bila haid belum kembali setelah 3 bulan berhenti KB (dan tidak hamil).'],
+    ],
+    sources:[['ACOG · Combined hormonal birth control','https://www.acog.org/womens-health/faqs/combined-hormonal-birth-control-pill-patch-and-ring'],['NHS · Stopping the contraceptive pill','https://www.nhs.uk/conditions/contraception/stopping-the-pill/']],
+  },
 ];
 
 export const categories = ['All', ...new Set(articles.map(article => article.category))];
+
+export function localizeArticle(article, lang = 'en') {
+  if (!article || lang !== 'id') return article;
+  return {
+    ...article,
+    title: article.titleId ?? article.title,
+    summary: article.summaryId ?? article.summary,
+    sections: article.sectionsId ?? article.sections,
+  };
+}
 
 export function findArticles(category, search) {
   const query = search.toLocaleLowerCase('en').trim();
   return articles.filter(article =>
     (category === 'All' || article.category === category) &&
-    (!query || [article.title, article.category, article.summary, ...article.sections.flat()].join(' ').toLocaleLowerCase('en').includes(query)));
+    (!query || [
+      article.title, article.category, article.summary, ...article.sections.flat(),
+      article.titleId, article.summaryId, ...(article.sectionsId?.flat() ?? []),
+    ].filter(Boolean).join(' ').toLocaleLowerCase('en').includes(query)));
 }

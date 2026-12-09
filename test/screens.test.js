@@ -1416,3 +1416,194 @@ test('Adaptive Cycle Calendar projections and Modern Period Tap-Range Picker ren
   assert.equal(liveEst.status, 'estimated');
   assert.equal(liveEst.date, '2027-01-05');
 });
+
+test('AI Care screen shows Cloudflare opt-in and disclosure only when configured', () => {
+  const localOnly = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    care: { status: 'ready', language: 'id', turns: [], modelConfigured: false, aiProvider: null },
+  });
+  assert.doesNotMatch(localOnly, /name="cloudConsent"|care-cloud-badge/);
+
+  const withCloudflare = renderScreen(routeFromHash('#/companion'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    cloudAiApproved: true,
+    care: {
+      status: 'ready',
+      language: 'id',
+      modelConfigured: true,
+      aiProvider: 'cloudflare',
+      turns: [{
+        question: 'Kenapa sering lelah saat luteal?',
+        language: 'id',
+        reply: { kind: 'education', provider: 'cloudflare', topic: 'phases', paragraphs: ['Paragraf edukasi Lumi.'], sources: [] },
+      }],
+    },
+  });
+  assert.match(withCloudflare, /class="care-phase-badge care-cloud-badge">AI Cloudflare · Tanpa Retensi/);
+  assert.match(withCloudflare, /<input type="checkbox" name="cloudConsent" checked>/);
+  assert.match(withCloudflare, /Gunakan AI Cloudflare \(Tanpa Retensi\)/);
+  assert.match(withCloudflare, /class="care-kind-pill">Lumi AI · Cloudflare/);
+});
+
+test('Waves 1-3: Modern Sleep/BBT sheets, Interactive Orbit, Lunar Wrapped, Scrubbable Trend, Mood Heatmap & localized flags', async () => {
+  const { renderSleepSheetMarkup, renderFertilitySheetMarkup } = await import('../src/wellness-sheets.js');
+  const { buildWrappedSlides, renderWrappedModal } = await import('../src/lunar-wrapped.js');
+
+  const swSource = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+  assert.ok(swSource.includes('/src/wellness-sheets.js'));
+  assert.ok(swSource.includes('/src/lunar-wrapped.js'));
+
+  // Wave 1: Sleep & Fertility Sheets replace native <input type="date"> and <select>
+  const sleepHtml = renderSleepSheetMarkup({ date: '2026-12-09', minutes: 450, quality: 'Restful', today: '2026-12-09', lang: 'id' });
+  assert.doesNotMatch(sleepHtml, /type="date"|<select/);
+  assert.match(sleepHtml, /data-sleep-readout>7j 30m/);
+  assert.match(sleepHtml, /data-sleep-slider[^>]*value="450"/);
+  assert.match(sleepHtml, /data-sleep-preset="480"/);
+  assert.match(sleepHtml, /data-sleep-quality="Mixed"/);
+  assert.match(sleepHtml, /Simpan tidur/);
+
+  const fertHtml = renderFertilitySheetMarkup({ date: '2026-12-09', bbt: 36.55, mucus: 'Creamy', lh: 'High', flow: 'Light', today: '2026-12-09', lang: 'id' });
+  assert.doesNotMatch(fertHtml, /type="date"|<select/);
+  assert.match(fertHtml, /data-fert-bbt-readout>36\.55 °C/);
+  assert.match(fertHtml, /data-fert-flow="Light" aria-pressed="true"/);
+  assert.match(fertHtml, /data-fert-lh="High" aria-pressed="true"/);
+  assert.match(fertHtml, /data-fert-mucus="Creamy" aria-pressed="true"/);
+  assert.match(fertHtml, /Simpan sinyal tubuh/);
+
+  // Wave 2: Interactive Cycle Orbit on Home
+  const homeOrbit = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    language: 'id',
+    orbitPreviewPhase: 'luteal',
+    analysis: { cycle: { loggedPeriods: 2, estimatedPhase: { phase: 'follicular', cycleDay: 9 }, next: { status: 'insufficient-history' } }, wellness: {} },
+  });
+  assert.match(homeOrbit, /class="orbit-phase-strip"/);
+  assert.match(homeOrbit, /data-action="preview-orbit-phase" data-orbit-phase="luteal" aria-pressed="true"/);
+  assert.match(homeOrbit, /Luteal · Pratinjau fase/);
+
+  // Wave 1 QC Polish: Localized calendar aria-labels & localized cycleFlags in Laporan tab
+  const cycleId = renderScreen(routeFromHash('#/cycle'), image, { ...preview, language: 'id' });
+  assert.match(cycleId, /aria-label="Bulan sebelumnya"/);
+  assert.match(cycleId, /aria-label="Lapisan kalender"/);
+
+  const reportTabId = renderScreen(routeFromHash('#/insights'), image, {
+    ...preview,
+    language: 'id',
+    insightsTab: 'report',
+    analysis: {
+      cycle: {
+        loggedPeriods: 4,
+        medianDays: 28,
+        intervals: [{ from: '2026-10-01', to: '2026-10-20', days: 19 }],
+        flags: [{ code: 'short-cycle', message: 'One or more recent cycle intervals were shorter than 21 days.' }],
+      },
+      wellness: { moodDays: 1, symptomCount: 0, sleepMinutes: { count: 0 } },
+    },
+  });
+  assert.match(reportTabId, /Satu atau beberapa interval siklus terakhir lebih pendek dari 21 hari\./);
+  assert.doesNotMatch(reportTabId, /One or more recent cycle intervals/);
+
+  // Wave 2 + Wave 3: Lunar Wrapped, Scrubbable Trend Chart & Mood Color Heatmap
+  const richInsightsState = {
+    ...preview,
+    language: 'id',
+    journal: [{ date: '2026-12-08', note: 'SECRET_PRIVATE_JOURNAL_LINE' }],
+    moods: [
+      { date: '2026-12-07', mood: 'Calm', energy: 4, stress: 2 },
+      { date: '2026-12-08', mood: 'Radiant', energy: 5, stress: 1 },
+    ],
+    sleep: [{ date: '2026-12-08', minutes: 450, quality: 'Restful' }],
+    analysis: {
+      cycle: { loggedPeriods: 4, medianDays: 28, consistency: { label: 'Steady rhythm' }, intervals: [{ from: '2026-11-10', to: '2026-12-08', days: 28 }] },
+      wellness: {
+        from: '2026-11-09',
+        through: '2026-12-08',
+        moodDays: 2,
+        symptomCount: 0,
+        symptomDays: 0,
+        energy: { average: 4.5 },
+        sleepMinutes: { count: 1, average: 450 },
+        moodCounts: [{ name: 'Calm', days: 1 }, { name: 'Radiant', days: 1 }],
+      },
+      correlations: { detective: [], symptomsByPhase: {}, averagesByPhase: {} },
+    },
+  };
+  assert.equal(buildWrappedSlides(richInsightsState, 'id').length, 4);
+  const overviewWithWrapped = renderScreen(routeFromHash('#/insights'), image, richInsightsState);
+  assert.match(overviewWithWrapped, /data-action="open-wrapped"/);
+  const modalSlide1 = renderWrappedModal(image, richInsightsState, 1, 'id');
+  assert.match(modalSlide1, /data-wrapped-slide="1"/);
+  assert.match(modalSlide1, /Warna mood dominan/);
+  assert.doesNotMatch(modalSlide1, /SECRET_PRIVATE_JOURNAL_LINE/);
+
+  const trendsTab = renderScreen(routeFromHash('#/insights'), image, { ...richInsightsState, insightsTab: 'trends' });
+  assert.match(trendsTab, /data-trend-stage/);
+  assert.match(trendsTab, /data-trend-scrub-line/);
+  assert.match(trendsTab, /data-mood-tone="calm"/);
+  assert.match(trendsTab, /data-mood-tone="radiant"/);
+});
+
+test('Competitive roadmap: cold-start initial estimate badge, Flo/Clue preview, Indonesian auth, and enriched Indonesian wellness articles', () => {
+  const coldState = {
+    ...preview,
+    language: 'id',
+    cycles: [{ start: '2026-12-01', end: '2026-12-05', source: 'range' }],
+    analysis: {
+      cycle: {
+        loggedPeriods: 1,
+        estimatedPhase: { phase: 'follicular', cycleDay: 8 },
+        next: {
+          status: 'estimated',
+          basis: 'declared-cycle',
+          date: '2026-12-29',
+          from: '2026-12-27',
+          to: '2026-12-31',
+          intervalsUsed: 0,
+          cycleLengthUsed: 28,
+        },
+      },
+      wellness: {},
+    },
+  };
+  const homeInitial = renderScreen(routeFromHash('#/home'), image, coldState);
+  assert.match(homeInitial, /Perkiraan awal/);
+  const cycleInitial = renderScreen(routeFromHash('#/cycle'), image, coldState);
+  assert.match(cycleInitial, /Perkiraan awal/);
+  assert.match(cycleInitial, /panjang siklus pilihan Anda \(28 hari\)/);
+
+  const settingsPreview = renderScreen(routeFromHash('#/settings'), image, {
+    ...preview,
+    language: 'id',
+    importPreview: {
+      entries: [{ type: 'period', date: '2026-10-01', start: '2026-10-01', end: '2026-10-05' }],
+      errors: [],
+    },
+  });
+  assert.match(settingsPreview, /Flo, Clue, atau LUNARA/);
+  assert.match(settingsPreview, /Haid: 1/);
+  assert.match(settingsPreview, /2026-10-01 – 2026-10-05/);
+
+  const loginId = renderScreen(routeFromHash('#/login'), image, { ...preview, account: null, language: 'id' });
+  assert.match(loginId, /Selamat datang kembali/);
+  assert.match(loginId, /Tampilkan kata sandi/);
+  assert.match(loginId, /data-action="set-language" data-language="id"/);
+
+  const registerId = renderScreen(routeFromHash('#/register'), image, { ...preview, account: null, language: 'id' });
+  assert.match(registerId, /Buat akun Anda/);
+  assert.match(registerId, /Minimal 10 karakter/);
+
+  const recoveryId = renderScreen(routeFromHash('#/recovery'), image, { ...preview, account: null, language: 'id' });
+  assert.match(recoveryId, /Atur ulang kata sandi/);
+  assert.match(recoveryId, /Kode pemulihan/);
+
+  const wellnessId = renderScreen(routeFromHash('#/wellness'), image, { ...preview, language: 'id' });
+  assert.match(wellnessId, /Siklus tidak teratur & mengenal PCOS/);
+  assert.match(wellnessId, /Zat besi, anemia & nutrisi saat menstruasi/);
+  assert.match(wellnessId, /Nyeri haid berat & kapan curiga endometriosis/);
+  assert.match(wellnessId, /Memahami siklus setelah menghentikan KB hormonal/);
+
+  const pcosArticle = renderScreen(routeFromHash('#/wellness?article=pcos-and-irregular-cycles'), image, { ...preview, language: 'id' });
+  assert.match(pcosArticle, /Memahami variasi panjang siklus/);
+  assert.match(pcosArticle, /Sumber/);
+});

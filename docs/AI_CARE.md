@@ -22,11 +22,21 @@ The active encrypted SQLite database stores the question, answer, language, date
 
 A question about logged cramp entries in the last 30 days can show the count and date range once the saved-record checkbox is selected for that message. The count uses individually saved entries in the existing wellness window.
 
-## Local provider configuration
+## Local and free cloud provider configuration
 
 The installed preview runs a dedicated Ollama process with cloud features disabled. It uses the already cached `qwen2.5:0.5b` model on loopback port `11435`.
 
-For a manual start, begin a local-only Ollama server with the model installed. Set `LUNARA_AI_PROVIDER=ollama`, `LUNARA_OLLAMA_PORT` to its port and `LUNARA_OLLAMA_MODEL` to the local model name before running `npm run dev`. Launching the app without the provider setting uses the education library. Configure Ollama with `OLLAMA_NO_CLOUD=1` and a loopback bind. URL redirects are blocked and remote model endpoints are outside this adapter.
+For a manual start with local Ollama, set `LUNARA_AI_PROVIDER=ollama`, `LUNARA_OLLAMA_PORT` to its port and `LUNARA_OLLAMA_MODEL` to the local model name before running `npm run dev`. Configure Ollama with `OLLAMA_NO_CLOUD=1` and a loopback bind.
+
+For free-tier cloud inference without a credit card (**Cloudflare Workers AI**, `10,000 Neurons/day`, Zero Data Retention on standard stateless REST inference), set the following in a gitignored `.env` file or shell environment (see `.env.example`):
+
+- `LUNARA_AI_PROVIDER=cloudflare`
+- `CLOUDFLARE_ACCOUNT_ID=<32-char hex account ID>`
+- `CLOUDFLARE_API_TOKEN=<Workers AI token>`
+- `LUNARA_CF_MODEL=@cf/meta/llama-3.1-8b-instruct-fp8-fast` (optional default)
+- `LUNARA_CF_MODE=companion` (`companion` for natural educational replies, or `classifier` for topic-matching only)
+
+When `cloudflare` is configured, AI Care displays a `Use Cloudflare AI (Zero Retention)` opt-in checkbox. Urgent safety signals and diagnosis/prescription prompts always bypass external requests, and unchecked opt-in, `429` daily free-tier limit responses, timeouts, or offline errors automatically fall back to the local education library. Launching the app without `LUNARA_AI_PROVIDER` always uses the local education library.
 
 ## Sources
 
