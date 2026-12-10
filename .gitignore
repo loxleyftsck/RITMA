@@ -8,3 +8,6 @@
 .env.local
 .env.production
 *.pem
+/playwright-report/
+/test-results/
+/e2e-screenshots/

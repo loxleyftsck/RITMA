@@ -6,7 +6,7 @@ The Today dashboard brings together cycle status, the next-period estimate when 
 
 ## Run locally
 
-With Node.js 24 LTS, run `npm ci`, then `npm run dev` from this directory and open http://127.0.0.1:4173/. Run `npm test` for integration, calendar, route, export and asset checks.
+With Node.js 24 LTS, run `npm ci`, then `npm run dev` from this directory and open http://127.0.0.1:4173/. Run `npm test` for integration, calendar, route, export and asset checks, or `npm run test:mobile` (`test:mobile:android` / `test:mobile:ios` / `test:mobile:report`) to run the Playwright 6-device Android & iOS mobile matrix.
 
 On Windows x64 with Node.js 24, the pinned SQLite package ships a prebuilt Windows binary. If the package lifecycle attempts a native rebuild and Build Tools are unavailable, run `npm ci --ignore-scripts`, then `npm test` before starting the app. This installation path was verified in a fresh Windows x64 source copy.
 

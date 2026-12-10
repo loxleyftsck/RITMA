@@ -11,7 +11,7 @@ import { getCompanionScene, normalizeSpiritMood, renderSpiritRig } from './mood-
 import { renderSymptomPreview } from './symptom-visuals.js';
 import { careDraft, carePromptMeta, carePrompts, dateKey, flowLevels, lhLevels, moodPortrait, moods, mucusTypes, primaryNav, renderAppHeader, renderInsightsContent, renderPreferencesSheet, renderScreen, renderTodayCare, renderTodayWeek, routeFromHash, symptomForm } from './screens.js';
 import { addDaysIso, formatShortRange, renderPeriodPickerMarkup } from './period-picker.js';
-import { clampBbt, clampSleepMinutes, formatSleepDuration, renderFertilitySheetMarkup, renderSleepSheetMarkup } from './wellness-sheets.js';
+import { clampBbt, clampSleepMinutes, clampWaterGlasses, formatSleepDuration, renderFertilitySheetMarkup, renderHabitsSheetMarkup, renderSleepSheetMarkup } from './wellness-sheets.js';
 import { buildWrappedSlides, renderWrappedModal } from './lunar-wrapped.js';
 import { defaultReportRange, reportFileName, reportRangeError } from './report-data.js';
 import { getRatingFeedback } from './wellness-ratings.js';
@@ -39,6 +39,7 @@ let companionLookRaf = 0;
 let periodPickerState = null;
 let sleepSheetState = null;
 let fertilitySheetState = null;
+let habitsSheetState = null;
 let wrappedSlideIndex = 0;
 let lockedScrollY = null;
 let sheetDragState = null;
@@ -596,6 +597,40 @@ function fertilityModal(selectedDate) {
   modalEnter(dialog, { reduceMotion: state.reduceMotion });
 }
 
+function hydrateHabitsSheetDate(picked) {
+  const existing = (state.habits ?? []).find(entry => entry.date === picked);
+  habitsSheetState.date = picked;
+  habitsSheetState.waterGlasses = existing?.waterGlasses ?? null;
+  habitsSheetState.weightKg = existing?.weightKg ?? null;
+  habitsSheetState.intimacy = existing?.intimacy ?? '';
+  habitsSheetState.tags = Array.isArray(existing?.tags) ? [...existing.tags] : [];
+}
+
+function renderHabitsSheet(focusSelector = '') {
+  if (!habitsSheetState) return;
+  dialog.innerHTML = renderHabitsSheetMarkup({
+    ...habitsSheetState,
+    today: dateKey(new Date()),
+    lang: languageOf(state),
+  });
+  delete dialog.dataset.weekEntry;
+  delete dialog.dataset.cycleEntry;
+  if (focusSelector) dialog.querySelector(focusSelector)?.focus({ preventScroll: true });
+}
+
+function habitsModal(selectedDate) {
+  const today = dateKey(new Date());
+  const date = selectedDate && selectedDate <= today ? selectedDate : today;
+  habitsSheetState = { date, waterGlasses: null, weightKg: null, intimacy: '', tags: [] };
+  hydrateHabitsSheetDate(date);
+  dialog.dataset.sheet = 'habits';
+  dialog.removeAttribute('data-closing');
+  syncScrollLock(true);
+  renderHabitsSheet();
+  dialog.showModal();
+  modalEnter(dialog, { reduceMotion: state.reduceMotion });
+}
+
 function renderWrappedDialog(focusSelector = '') {
   const lang = languageOf(state);
   const slides = buildWrappedSlides(state, lang);
@@ -896,6 +931,8 @@ const actions = {
   'cycle-sleep-dialog': control => sleepModal(control.dataset.cycleDate),
   'cycle-fertility-dialog': control => fertilityModal(control.dataset.cycleDate),
   'fertility-dialog': () => fertilityModal(),
+  'habits-dialog': () => habitsModal(),
+  'close-habits-link': () => closeDialogAnimated(dialog),
   'partner-share': async () => {
     const payload = await api('partner/share', {});
     state.partnerShareToken = payload.partnerShareToken ?? '';
@@ -1572,6 +1609,7 @@ dialog.addEventListener('close', () => {
   periodPickerState = null;
   sleepSheetState = null;
   fertilitySheetState = null;
+  habitsSheetState = null;
   syncScrollLock(Boolean(state.prefsSheetOpen));
 });
 
@@ -1598,6 +1636,12 @@ dialog.addEventListener('input', event => {
     if (form && temp != null) form.elements.bbt.value = temp.toFixed(2);
     const readout = dialog.querySelector('[data-fert-bbt-readout]');
     if (readout && temp != null) readout.textContent = `${temp.toFixed(2)} °C`;
+    return;
+  }
+  if (dialog.dataset.sheet === 'habits' && habitsSheetState && event.target.matches('[data-habits-weight]')) {
+    const raw = event.target.value.trim();
+    const num = Number(raw);
+    habitsSheetState.weightKg = raw && Number.isFinite(num) ? num : null;
   }
 });
 
@@ -1725,6 +1769,55 @@ dialog.addEventListener('click', event => {
       fertilitySheetState.mucus = fertilitySheetState.mucus === val ? '' : val;
       triggerHaptic(6);
       renderFertilitySheet(`[data-fert-mucus="${val}"]`);
+      return;
+    }
+  }
+
+  if (dialog.dataset.sheet === 'habits' && habitsSheetState) {
+    const dateChip = event.target.closest('[data-habits-date]');
+    if (dateChip) {
+      const picked = dateChip.dataset.habitsDate;
+      hydrateHabitsSheetDate(picked);
+      triggerHaptic(6);
+      renderHabitsSheet(`[data-habits-date="${picked}"]`);
+      return;
+    }
+    const waterStep = event.target.closest('[data-habits-water-step]');
+    if (waterStep) {
+      const delta = Number(waterStep.dataset.habitsWaterStep);
+      const base = habitsSheetState.waterGlasses ?? (delta > 0 ? 0 : 1);
+      habitsSheetState.waterGlasses = clampWaterGlasses(base + delta);
+      triggerHaptic(6);
+      renderHabitsSheet(`[data-habits-water-step="${waterStep.dataset.habitsWaterStep}"]`);
+      return;
+    }
+    const waterBtn = event.target.closest('[data-habits-water]');
+    if (waterBtn) {
+      const val = waterBtn.dataset.habitsWater;
+      habitsSheetState.waterGlasses = val === 'clear' ? null : clampWaterGlasses(val);
+      triggerHaptic(6);
+      renderHabitsSheet(val === 'clear' ? '[data-habits-water-step="1"]' : `[data-habits-water="${val}"]`);
+      return;
+    }
+    const tagBtn = event.target.closest('[data-habits-tag]');
+    if (tagBtn) {
+      const val = tagBtn.dataset.habitsTag;
+      const next = habitsSheetState.tags.includes(val)
+        ? habitsSheetState.tags.filter(item => item !== val)
+        : habitsSheetState.tags.length < 8
+          ? [...habitsSheetState.tags, val]
+          : habitsSheetState.tags;
+      habitsSheetState.tags = next;
+      triggerHaptic(6);
+      renderHabitsSheet(`[data-habits-tag="${CSS.escape(val)}"]`);
+      return;
+    }
+    const intimacyBtn = event.target.closest('[data-habits-intimacy]');
+    if (intimacyBtn) {
+      const val = intimacyBtn.dataset.habitsIntimacy;
+      habitsSheetState.intimacy = habitsSheetState.intimacy === val ? '' : val;
+      triggerHaptic(6);
+      renderHabitsSheet(`[data-habits-intimacy="${val}"]`);
       return;
     }
   }
@@ -1978,6 +2071,17 @@ const submit = {
     });
     if (dialog.dataset.cycleEntry === 'true') state.selectedDate = data.get('date');
     closeAndUpdate('fertility-dialog', t('Body signals saved.', languageOf(state)));
+  },
+  'habits-sheet': async data => {
+    const rawTags = String(data.get('tags') ?? '').split(',').map(v => v.trim()).filter(Boolean);
+    await api('habits', {
+      date: data.get('date'),
+      waterGlasses: optionalNumber(data.get('waterGlasses')),
+      weightKg: data.get('weightKg') ? Number(data.get('weightKg')) : null,
+      intimacy: data.get('intimacy') || null,
+      tags: rawTags,
+    });
+    closeAndUpdate('habits-dialog', t('Habits saved.', languageOf(state)));
   },
   async care(data, form) {
     const care = state.care;

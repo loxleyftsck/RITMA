@@ -643,3 +643,30 @@ Reran 50 synthetic prompts sequentially and in five ten-user bursts with Qwen 2.
 - **Indonesian Auth Screens & Enriched Wellness Library (`src/components.js`, `src/screens.js`, `src/wellness-data.js`, `src/i18n.js`):** Localized `#/login`, `#/register`, and `#/recovery` (including password toggle/strength labels and `EN`/`ID` switcher); added 4 clinically cited articles (`pcos-and-irregular-cycles`, `iron-and-period-nutrition`, `heavy-pain-and-endometriosis`, `cycles-after-contraception`) using existing catalog imagery, bilingual Indonesian sections/summaries (`localizeArticle()`), and cross-language search.
 - **Automated Test Suite (`test/intelligence.test.js`, `test/phase13.test.js`, `test/core.test.js`, `test/screens.test.js`):** Verified **86 of 86** passing tests via `npm test` (`0` fail, `0` skipped) and `node --check` across all edited modules.
 - **Browser QC (`390×844` on `http://127.0.0.1:4199/?v=21`):** Verified `0` console errors, `0` CSP/network failures (`50` tracked), `0px` horizontal overflow across `#/login` (`390px`), `#/settings` (`374.67px`), `#/wellness` (`374.67px`), and `#/wellness?article=pcos-and-irregular-cycles` (`374.67px`), live `ID` auth toggle (`Selamat datang kembali`, `Tampilkan kata sandi`, `Masuk`), `nara@lunara.test` sign-in, non-destructive 2-row Flo CSV import preview (`Entri valid: 2`, `Haid: 2`) + `Batal`, all 4 Indonesian articles & loaded catalog images, and visual inspection of `final_step_18.png`.
+
+
+## Daily Habits & Hydration Bottom Sheet + Secondary Indonesian Localization Sweep
+
+**Date** 9 December 2026  
+**Environment** Windows, Node.js 24.19.0, isolated loopback server (`PORT=4199`, temporary encrypted `LUNARA_DB`), and seeded account (`nara@lunara.test`).
+
+- **Tactile Daily Habits & Hydration Bottom Sheet (`src/wellness-sheets.js`, `src/screens.js`, `src/app.js`, `src/styles.css`):** Upgraded the `#/home` Habits Quick Log card (`today-habits`) into a bottom-sheet modal trigger (`data-action="habits-dialog"`) matching Symptoms, Sleep, and Body Signals, with `renderHabitsSheetMarkup()` (7-day date strip, hydration ±1 stepper + `4/6/8/10` presets + clear control, lifestyle quick tags, intimacy toggle, weight input, and `#/habits` secondary link for medications & logs).
+- **Secondary-Screen Indonesian Localization Sweep (`src/screens.js`, `src/i18n.js`):** Completed Indonesian localization across `#/privacy`, `#/settings` (Quick-Lock PIN and daily reminder descriptions), `#/cycle-details?phase=...`, `#/fertility` (`Flow`, LH, mucus values), `#/pregnancy` clinical notes, `#/habits` medication form labels/placeholders, `careDraft('visit')`, and the public `#/partner?token=...` Care Card (with `EN`/`ID` switcher and localized disclaimer).
+- **Automated Test Suite (`test/screens.test.js`):** Verified **87 of 87** passing tests via `npm test` (`0` fail, `0` skipped) and `node --check` on all edited client modules.
+- **Browser QC (`390×844` on `http://127.0.0.1:4199/?v=22`):** Verified `0` console errors, `0` CSP errors, `0` HTTP 4xx/5xx failures across `46` requests, `0px` horizontal overflow across `#/privacy` (`374.67px`), `#/cycle-details?phase=follicular` (`390px`, `follicular.webp` HTTP `200`), and `#/home` with `dialog[data-sheet="habits"]` open (`Catat kebiasaan harian`, `8 gls` -> `8 gelas`, `Olahraga` tag pressed, `Obat & riwayat lengkap` link visible, visually verified in `final_step_17.png`).
+
+
+## Multi-Device Mobile Matrix Testing (`microsoft/playwright`)
+
+**Date** 10 December 2026  
+**Environment** Windows, Node.js 24.19.0, Playwright (`@playwright/test`), Chromium 159 & WebKit 27.2 against ephemeral loopback test server ([tools/mobile-test-server.mjs](tools/mobile-test-server.mjs)) using an isolated temporary SQLite directory and synthetic accounts.
+
+- **6-Device Matrix (`playwright.config.mjs`, `e2e/mobile-matrix.spec.mjs`):** Configured automated E2E verification across 6 Android and iOS profiles:
+  - `iphone-se` (`WebKit`, `320×568`)
+  - `galaxy-s9` (`Chromium`, `320×658`)
+  - `iphone-14` (`WebKit`, `390×664`)
+  - `pixel-7` (`Chromium`, `412×839`)
+  - `iphone-15-pro-max` (`WebKit`, `430×739`)
+  - `ipad-mini` (`WebKit`, `768×1024`)
+- **Real WebKit CSP Defect Caught & Fixed (`backend/security.mjs`):** Running the WebKit profiles revealed two CSP errors (`manifest-src` missing from `default-src 'none'` blocking `/manifest.json`, and `style-src-attr` unrecognized by WebKit when rendering inline `style="..."` attributes). Updated `Content-Security-Policy` with `manifest-src 'self'` and `style-src 'self' 'unsafe-inline'` while preserving strict `script-src 'self'`, `default-src 'none'`, and `frame-ancestors 'none'`.
+- **Verification (`npm run test:mobile` + `npm test`):** **18 of 18** Playwright scenarios (Indonesian `#/login`, all 8 authenticated core routes with real seeded records & `Perkiraan awal`, Habits/Sleep bottom sheets, Preferences Sheet, and Warm Night theme) passed across all 6 devices with **0** console/CSP/page/HTTP errors, **0px** horizontal overflow, and visual screenshot confirmation (`e2e-screenshots/iphone-se/06-habits-sheet.png`, `e2e-screenshots/pixel-7/02-home.png`).

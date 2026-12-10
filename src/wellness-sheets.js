@@ -194,3 +194,89 @@ export function renderFertilitySheetMarkup({
     </div>
   </form>`;
 }
+
+export const HABIT_PRESET_TAGS = ['Caffeine', 'Workout', 'Travel', 'Meditation', 'Iron-rich', 'Late screen', 'Alcohol', 'Rest day'];
+
+const WATER_PRESETS = [4, 6, 8, 10];
+const INTIMACY_CHOICES = [
+  { value: 'protected', label: 'Protected' },
+  { value: 'unprotected', label: 'Unprotected' },
+];
+
+export function clampWaterGlasses(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const num = Math.round(Number(value));
+  if (!Number.isFinite(num)) return null;
+  return Math.max(0, Math.min(30, num));
+}
+
+export function renderHabitsSheetMarkup({
+  date,
+  waterGlasses = null,
+  weightKg = null,
+  intimacy = '',
+  tags = [],
+  today,
+  lang = 'en',
+}) {
+  const safeWater = clampWaterGlasses(waterGlasses);
+  const safeIntimacy = INTIMACY_CHOICES.some(item => item.value === intimacy) ? intimacy : '';
+  const safeTags = Array.isArray(tags) ? tags.filter(tag => typeof tag === 'string' && tag.trim()).slice(0, 8) : [];
+  const safeWeight = typeof weightKg === 'number' && Number.isFinite(weightKg) && weightKg >= 20 && weightKg <= 300
+    ? Number(weightKg.toFixed(1))
+    : '';
+  const allTags = [...HABIT_PRESET_TAGS, ...safeTags.filter(tag => !HABIT_PRESET_TAGS.includes(tag))];
+
+  return `<form data-form="habits-sheet" class="period-sheet-form wellness-sheet-form">
+    <div class="period-sheet-handle" aria-hidden="true"><span></span></div>
+    <div class="period-sheet-head">
+      <div class="sheet-title-wrap">
+        <span class="sheet-art-pill" aria-hidden="true">${icon('heart')}</span>
+        <h2 id="dialog-title">${escapeHtml(t('Log daily habits', lang))}</h2>
+      </div>
+      <button type="button" class="icon-button period-sheet-close" data-action="close-dialog" aria-label="${escapeHtml(t('Close', lang))}">${icon('close')}</button>
+    </div>
+    <p class="form-error" role="alert"></p>
+    <input type="hidden" name="date" value="${escapeHtml(date)}">
+    <input type="hidden" name="waterGlasses" value="${safeWater != null ? safeWater : ''}">
+    <input type="hidden" name="intimacy" value="${escapeHtml(safeIntimacy)}">
+    <input type="hidden" name="tags" value="${escapeHtml(safeTags.join(', '))}">
+    ${renderQuickDateStrip(date, today, 'data-habits-date', lang)}
+    <div class="sleep-dial-card">
+      <div class="sleep-dial-head">
+        <span class="sheet-section-label">${escapeHtml(t('Daily hydration', lang))}</span>
+        <div class="sleep-stepper-row">
+          <button type="button" class="sheet-step-btn" data-habits-water-step="-1" aria-label="${escapeHtml(t('Decrease hydration', lang))}">−1</button>
+          <strong class="sleep-duration-readout" data-habits-water-readout>${safeWater != null ? `${safeWater} ${escapeHtml(t('glasses', lang))}` : escapeHtml(t('Not logged', lang))}</strong>
+          <button type="button" class="sheet-step-btn" data-habits-water-step="1" aria-label="${escapeHtml(t('Increase hydration', lang))}">+1</button>
+          ${safeWater != null ? `<button type="button" class="sheet-step-btn sheet-clear-btn" data-habits-water="clear" aria-label="${escapeHtml(t('Clear hydration', lang))}">${icon('close')}</button>` : ''}
+        </div>
+      </div>
+      <div class="period-quick-chips" role="group" aria-label="${escapeHtml(t('Quick presets', lang))}">
+        ${WATER_PRESETS.map(count => `<button type="button" class="period-chip" data-habits-water="${count}" aria-pressed="${safeWater === count}">${count} ${escapeHtml(t('gl', lang))}</button>`).join('')}
+      </div>
+    </div>
+    <div class="sheet-section-block">
+      <span class="sheet-section-label">${escapeHtml(t('Daily tags', lang))}</span>
+      <div class="period-quick-chips" role="group" aria-label="${escapeHtml(t('Daily tags', lang))}">
+        ${allTags.map(tag => `<button type="button" class="period-chip" data-habits-tag="${escapeHtml(tag)}" aria-pressed="${safeTags.includes(tag)}">${escapeHtml(t(tag, lang))}</button>`).join('')}
+      </div>
+    </div>
+    <div class="habits-sheet-extras">
+      <div class="sheet-section-block">
+        <span class="sheet-section-label">${escapeHtml(t('Intimacy', lang))}</span>
+        <div class="period-quick-chips" role="group" aria-label="${escapeHtml(t('Intimacy', lang))}">
+          ${INTIMACY_CHOICES.map(item => `<button type="button" class="period-chip" data-habits-intimacy="${item.value}" aria-pressed="${safeIntimacy === item.value}">${escapeHtml(t(item.label, lang))}</button>`).join('')}
+        </div>
+      </div>
+      <label class="field habits-weight-field">
+        <span>${escapeHtml(t('Weight (kg)', lang))}</span>
+        <input type="number" name="weightKg" data-habits-weight step="0.1" min="20" max="300" placeholder="—" value="${safeWeight}">
+      </label>
+    </div>
+    <div class="period-sheet-footer habits-sheet-footer">
+      <button class="action primary period-save-btn" type="submit">${escapeHtml(t('Save habits', lang))}</button>
+      <a class="action secondary" href="#/habits" data-action="close-habits-link">${escapeHtml(t('Medications & history', lang))}</a>
+    </div>
+  </form>`;
+}

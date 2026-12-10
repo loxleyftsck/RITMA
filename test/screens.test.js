@@ -8,6 +8,7 @@ import { COMPANION_SCENES, MOOD_SCENE_CATALOG, SPIRIT_MOODS, MOOD_COMPANION_CONF
 import { SYMPTOM_VISUALS, renderSymptomIcon, renderSymptomPreview } from '../src/symptom-visuals.js';
 import { getRatingFeedback, renderWellnessRatingCard } from '../src/wellness-ratings.js';
 import { renderOpeningSplash } from '../src/opening-loader.js';
+import { clampWaterGlasses, renderHabitsSheetMarkup } from '../src/wellness-sheets.js';
 import { appServer } from '../server.mjs';
 import { analyzeHistory } from '../backend/cycle-intelligence.mjs';
 
@@ -1606,4 +1607,74 @@ test('Competitive roadmap: cold-start initial estimate badge, Flo/Clue preview, 
   const pcosArticle = renderScreen(routeFromHash('#/wellness?article=pcos-and-irregular-cycles'), image, { ...preview, language: 'id' });
   assert.match(pcosArticle, /Memahami variasi panjang siklus/);
   assert.match(pcosArticle, /Sumber/);
+});
+
+test('Habits & Hydration bottom sheet, Quick Log modal trigger, and full secondary ID localization render cleanly', () => {
+  assert.equal(clampWaterGlasses(''), null);
+  assert.equal(clampWaterGlasses(35), 30);
+  assert.equal(clampWaterGlasses(-2), 0);
+
+  const sheetId = renderHabitsSheetMarkup({
+    date: '2026-12-09',
+    waterGlasses: 8,
+    weightKg: 54.5,
+    intimacy: 'protected',
+    tags: ['Workout', 'Iron-rich'],
+    today: '2026-12-09',
+    lang: 'id',
+  });
+  assert.match(sheetId, /data-form="habits-sheet"/);
+  assert.match(sheetId, /Catat kebiasaan harian/);
+  assert.match(sheetId, /data-habits-water="8" aria-pressed="true"/);
+  assert.match(sheetId, /data-habits-tag="Workout" aria-pressed="true">Olahraga/);
+  assert.match(sheetId, /data-habits-intimacy="protected" aria-pressed="true">Terproteksi/);
+  assert.match(sheetId, /value="54.5"/);
+  assert.match(sheetId, /href="#\/habits" data-action="close-habits-link"/);
+
+  const activeHome = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    account: { consent: true, language: 'id' },
+    analysis: { cycle: { next: { status: 'insufficient-history' }, estimatedPhase: { phase: 'undetermined' } }, wellness: {} },
+  });
+  assert.match(activeHome, /data-action="habits-dialog"/);
+
+  const pausedHome = renderScreen(routeFromHash('#/home'), image, {
+    ...preview,
+    account: { consent: false, language: 'id' },
+    analysis: null,
+  });
+  assert.doesNotMatch(pausedHome, /data-action="habits-dialog"/);
+  assert.match(pausedHome, /href="#\/habits"/);
+
+  const privacyId = renderScreen(routeFromHash('#/privacy'), image, {
+    ...preview,
+    account: { onboarded: true, consent: true, language: 'id' },
+  });
+  assert.match(privacyId, /Kembali ke pengaturan/);
+  assert.match(privacyId, /Pelacakan dan AI Care aktif/);
+  assert.doesNotMatch(privacyId, /Back to settings|Download a JSON file/);
+
+  const detailId = renderScreen(routeFromHash('#/cycle-details?phase=follicular'), image, {
+    ...preview,
+    language: 'id',
+  });
+  assert.match(detailId, /Kembali ke pelacak siklus/);
+  assert.match(detailId, /Fase folikular/);
+  assert.match(detailId, /Pengamatan Anda/);
+  assert.match(detailId, /Buka pelacak gejala/);
+
+  const publicPartnerId = renderScreen(routeFromHash('#/partner?token=demo123'), image, {
+    ...preview,
+    account: null,
+    language: 'id',
+    partnerView: {
+      name: 'Nara',
+      phase: 'luteal',
+      cycleDay: 22,
+      disclaimer: 'Planning estimates based on recorded dates only; not for contraception, fertility treatment, or medical diagnosis.',
+    },
+  });
+  assert.match(publicPartnerId, /Ringkasan Nara/);
+  assert.match(publicPartnerId, /data-action="set-language" data-language="id"/);
+  assert.match(publicPartnerId, /Perkiraan perencanaan hanya berdasarkan tanggal tercatat/);
 });

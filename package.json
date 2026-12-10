@@ -8,7 +8,12 @@
     "start": "node server.mjs",
     "smoke": "node tools/smoke.mjs",
     "load-check": "node tools/load-check.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:mobile": "playwright test",
+    "test:mobile:android": "playwright test --project=galaxy-s9 --project=pixel-7",
+    "test:mobile:ios": "playwright test --project=iphone-se --project=iphone-14 --project=iphone-15-pro-max --project=ipad-mini",
+    "test:mobile:ui": "playwright test --ui",
+    "test:mobile:report": "playwright show-report"
   },
   "engines": {
     "node": ">=22.13"
@@ -18,5 +23,8 @@
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "fontkit": "3.0.0",
     "pdfkit": "0.21.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }
